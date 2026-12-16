@@ -1,0 +1,17 @@
+{
+  "name": "excavator-online",
+  "version": "1.0.0",
+  "description": "多人手機網頁拆房子遊戲",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "ws": "^8.23.3"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "private": true
+}
