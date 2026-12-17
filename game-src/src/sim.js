@@ -268,7 +268,8 @@ export function createSim(RAPIER, opts = {}) {
       const q = qaxis(V(0, 0, 1), rampAng)
       const hinge = V(trailerX, 1.0, z)
       const R = makeBody({ name: '爬梯', vehicle: 'truck', pos: hinge, rot: q, mass: T.rampMass, com: V(-1.65, -0.06, 0), inertia: boxInertia(T.rampMass, 1.65, 0.06, 0.38) })
-      { const prof = [[0, 0], [-3.3, 0], [-3.3, -0.025], [0, -0.13]], arr = []
+      // 前端（爬梯腳）削成 6 mm 薄唇＋斜面，像真的爬梯一樣；原本 25 mm 直角端面倒車拖到鋼板邊（也是 25 mm）會整片卡死、一步內轉速爆到 12 rad/s
+      { const prof = [[0, 0], [-3.3, 0], [-3.3, -0.006], [-3.0, -0.0345], [0, -0.13]], arr = []
         for (const [x, y] of prof) arr.push(x, y, -0.38, x, y, 0.38)
         const c = world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(arr)).setDensity(0).setCollisionGroups(tG).setFriction(S.surfaces.ramp.mu), R.body)
         surfOf.set(c.handle, 'ramp'); R.shapes.push({ type: 'hullz', pts: prof, z0: 0, hz: 0.38, color: 0x4a4f52 }) }
@@ -439,7 +440,8 @@ export function createSim(RAPIER, opts = {}) {
       if (!inX(o) && !inX(add(o, scl(d, maxT)))) return null
       let ta = 0, tb = -1
       if (f0 != null && f0 <= 0) tb = 0
-      else for (let t = 0.05; t <= maxT + 1e-6; t += 0.05) { const v = f(t); if (v == null) { ta = t; continue } if (v <= 0) { tb = t; break } ta = t }
+      // 每 5 cm 往下找一次，最後一定要檢查 maxT 本身：土面只比硬地高 5 mm 時，原本會跳過土面打到下面的砂石，履帶每一步在兩個高度間換來換去
+      else for (let t = Math.min(0.05, maxT); ; t = Math.min(t + 0.05, maxT)) { const v = f(t); if (v != null && v <= 0) { tb = t; break } ta = t; if (t >= maxT) break }
       if (tb < 0) return null
       if (tb > 0) for (let k = 0; k < 6; k++) { const m = (ta + tb) / 2, v = f(m); if (v != null && v <= 0) tb = m; else ta = m }
       const p = add(o, scl(d, tb)), e = 0.15
