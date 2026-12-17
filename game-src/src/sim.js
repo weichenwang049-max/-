@@ -1,5 +1,7 @@
 // 重型機械 1:1 物理核心（單位：kg、N、m、s；重力 9.81 m/s²）
 // 只依賴 Rapier，不依賴畫面，可在瀏覽器與 Node 測試中共用。
+import { createDemolition, TOOLS } from './demolish.js'
+export { TOOLS }
 export const SPEC = {
   dt: 1 / 120,
   g: 9.81,
@@ -102,7 +104,7 @@ const qaxis = (ax, ang) => { const s = Math.sin(ang / 2); return { x: ax.x * s, 
 const QI = { x: 0, y: 0, z: 0, w: 1 }
 export const math = { V, add, sub, scl, dot, cross, len, norm, qrot, qmul, qaxis, qconj, clamp }
 
-const G_GROUND = 1, G_EXC = 2, G_TRUCK = 4, G_CRANE = 8, G_LOAD = 16, G_SOIL = 32, G_HEAVY = 64
+const G_GROUND = 1, G_EXC = 2, G_TRUCK = 4, G_CRANE = 8, G_LOAD = 16, G_SOIL = 32, G_HEAVY = 64, G_BLD = 128 // G_BLD：拆除場的牆、柱、樑與碎塊
 const groups = (member, filter) => (member << 16) | filter
 
 export function createSim(RAPIER, opts = {}) {
@@ -180,7 +182,7 @@ export function createSim(RAPIER, opts = {}) {
   const exc = { parts: {}, joints: {}, cyl: {}, tracks: [], start: opts.excStart || V(-9, 0, 0), yaw: opts.excYaw || 0 }
   {
     const p0 = exc.start, q0 = qaxis(V(0, 1, 0), exc.yaw)
-    const eG = groups(G_EXC, G_GROUND | G_TRUCK | G_CRANE | G_HEAVY | G_LOAD | G_SOIL), eGa = groups(G_EXC, G_GROUND | G_TRUCK | G_CRANE | G_HEAVY | G_LOAD), m = E.mass
+    const eG = groups(G_EXC, G_GROUND | G_TRUCK | G_CRANE | G_HEAVY | G_LOAD | G_SOIL | G_BLD), eGa = groups(G_EXC, G_GROUND | G_TRUCK | G_CRANE | G_HEAVY | G_LOAD | G_BLD), m = E.mass
     const at = p => add(p0, qrot(q0, p))
     const U = makeBody({ name: '下部行走體', vehicle: 'exc', pos: at(V(0, 0.004, 0)), rot: q0, mass: m.under, com: V(0, 0.5, 0), inertia: boxInertia(m.under, 2.23, 0.5, 1.5) })
     for (const z of [-1, 1]) {
@@ -204,7 +206,8 @@ export function createSim(RAPIER, opts = {}) {
     const A = makeBody({ name: '小臂', vehicle: 'exc', pos: pA, rot: qA, mass: m.arm, com: V(1.0, 0.05, 0), inertia: boxInertia(m.arm, 1.8, 0.3, 0.2) })
     addHull(A, [[-0.75, 0.55], [-0.75, 0.1], [0, -0.3], [3.0, -0.18], [3.0, 0.18], [0.3, 0.42]], 0.2, { group: eGa, color: 0xf2a900 })
     const K = makeBody({ name: '挖斗', vehicle: 'exc', pos: pK, rot: qK, mass: m.bucket, com: V(0.55, -0.45, 0), inertia: boxInertia(m.bucket, 0.6, 0.6, 0.55) })
-    addHull(K, [[-0.12, 0.2], [0.5, 0.25], [1.0, -0.2], [1.2, -0.8], [1.05, -1.12], [0.3, -0.75], [-0.15, -0.2]], 0.55, { surf: 'steel', group: eGa, color: 0x3d3b38 })
+    exc.toolCols = [addHull(K, [[-0.12, 0.2], [0.5, 0.25], [1.0, -0.2], [1.2, -0.8], [1.05, -1.12], [0.3, -0.75], [-0.15, -0.2]], 0.55, { surf: 'steel', group: eGa, color: 0x3d3b38 })]
+    exc.toolGroup = eGa; exc.tool = 'bucket'
     exc.parts = { U, S: Sb, B, A, K }
     const J = (a, b, pa, pb, axis, lim) => {
       const jd = RAPIER.JointData.revolute(pa, pb, axis)
@@ -243,7 +246,7 @@ export function createSim(RAPIER, opts = {}) {
   let tire
   const truck = { wheels: [], chains: [], steer: 0, throttle: 0, brake: 0, park: true, reverse: false, speed: 0, rpm: 700, airBleed: 0 }
   {
-    const T = S.truck, tG = groups(G_TRUCK, G_GROUND | G_EXC | G_CRANE | G_HEAVY | G_LOAD | G_SOIL)
+    const T = S.truck, tG = groups(G_TRUCK, G_GROUND | G_EXC | G_CRANE | G_HEAVY | G_LOAD | G_SOIL | G_BLD)
     const trailerX = opts.trailerX ?? 0
     const Tr = makeBody({ name: '板車', vehicle: 'truck', pos: V(trailerX, 0, 0), mass: T.trailerMass, com: V(5.6, 0.85, 0), inertia: boxInertia(T.trailerMass, 6.5, 0.45, 1.4) })
     addBox(Tr, 4.25, 0.1, 1.5, V(4.25, 0.9, 0), { surf: 'deck', group: tG, color: S.surfaces.deck.color })
@@ -294,10 +297,10 @@ export function createSim(RAPIER, opts = {}) {
   }
 
   // ---------------- 吊車（50 噸級 TC-50 與 200 噸級 AT-200 共用同一套建構與物理） ----------------
-  const input = { travel: 0, turn: 0, swing: 0, boom: 0, arm: 0, bucket: 0, throttle: 0, brake: 0, steer: 0, park: true, reverse: false, crane: { swing: 0, luff: 0, tele: 0, hoist: 0 }, craneDrive: { throttle: 0, brake: 0, steer: 0, park: true, reverse: false },
+  const input = { travel: 0, turn: 0, swing: 0, boom: 0, arm: 0, bucket: 0, aux: 0, throttle: 0, brake: 0, steer: 0, park: true, reverse: false, crane: { swing: 0, luff: 0, tele: 0, hoist: 0 }, craneDrive: { throttle: 0, brake: 0, steer: 0, park: true, reverse: false },
     heavy: { swing: 0, luff: 0, tele: 0, hoist: 0 }, heavyDrive: { throttle: 0, brake: 0, steer: 0, park: true, reverse: false } }
   const loads = [] // 兩台吊車共用的吊物清單
-  const lG = groups(G_LOAD, G_GROUND | G_EXC | G_TRUCK | G_LOAD | G_CRANE | G_HEAVY | G_SOIL)
+  const lG = groups(G_LOAD, G_GROUND | G_EXC | G_TRUCK | G_LOAD | G_CRANE | G_HEAVY | G_SOIL | G_BLD)
   const mkLoad = (name, p, hx, hy, hz, mass, color, slingL, surf = 'concrete') => {
     const r = makeBody({ name, vehicle: 'load', pos: V(p.x, (p.y ?? 0) + hy + 0.003, p.z), rot: qaxis(V(0, 1, 0), p.yaw || 0), mass, com: V(), inertia: boxInertia(mass, hx, hy, hz) })
     addBox(r, hx, hy, hz, V(), { surf, group: lG, color })
@@ -464,13 +467,34 @@ export function createSim(RAPIER, opts = {}) {
     rec.body.setAdditionalMassProperties(m, c, rec.inertia, QI, true)
   }
   const kBase = { m: E.mass.bucket, com: V(0.55, -0.45, 0), I: boxInertia(E.mass.bucket, 0.6, 0.6, 0.55) }
+  // 快速接頭換工具：換掉挖斗剛體的碰撞形狀、質量、重心（工具規格在 demolish.js 的 TOOLS）
+  const BK0 = { pts: BK.pts.slice() }
+  function setTool(key) {
+    const T = TOOLS[key]; if (!T || key === exc.tool) return false
+    if (dig.V > 0.01 && key !== 'bucket') return false // 斗內還有土
+    const rec = exc.parts.K
+    // 換工具瞬間質量改變：把三支油缸控制器已經建好的扭力，照工具重量對各銷軸的力矩差一起修正（否則輕工具換上時手臂會被舊的扭力甩上去）
+    const gTq = () => { const W = V(0, -S.g * rec.mass, 0), cp = rec.body.worldCom(); return Object.values(exc.cyl).map(c => { const pb = c.parent.body, pin = toWorld(pb, c.pin), ax = dirWorld(pb, V(0, 0, 1)); return dot(cross(sub(cp, pin), W), ax) }) }
+    const tq0 = gTq()
+    for (const c of exc.toolCols) { surfOf.delete(c.handle); world.removeCollider(c, true) }
+    exc.toolCols = []; rec.shapes = []
+    if (key === 'bucket') exc.toolCols.push(addHull(rec, [[-0.12, 0.2], [0.5, 0.25], [1.0, -0.2], [1.2, -0.8], [1.05, -1.12], [0.3, -0.75], [-0.15, -0.2]], 0.55, { surf: 'steel', group: exc.toolGroup, color: 0x3d3b38 }))
+    else for (const h of T.hulls) exc.toolCols.push(addHull(rec, h.pts, h.hz, { surf: 'steel', group: exc.toolGroup, color: 0x3d3b38 }))
+    if (key === 'bucket') { kBase.m = E.mass.bucket; kBase.com = V(0.55, -0.45, 0); kBase.I = boxInertia(E.mass.bucket, 0.6, 0.6, 0.55) }
+    else { kBase.m = T.mass; kBase.com = T.com; kBase.I = boxInertia(T.mass, ...T.box) }
+    BK.pts = key === 'bucket' ? BK0.pts.slice() : T.soilPts
+    setMass(rec, kBase.m, kBase.com, kBase.I, dig.mass, BK.com)
+    const tq1 = gTq(); Object.values(exc.cyl).forEach((c, i) => { c.tau -= tq1[i] - tq0[i] })
+    exc.tool = key
+    return true
+  }
   const trBase = { m: S.truck.trailerMass, com: V(5.6, 0.85, 0), I: boxInertia(S.truck.trailerMass, 6.5, 0.45, 1.4) }
   function digStep(dt) {
     const K = exc.parts.K.body, SO = S.soil
     const vMax = S.bucketCap
     let fTot = 0, cut = 0
     // 顯式阻尼要守 c·dt/m < 1：所有接觸點的阻尼合計不超過 0.5·m/dt，否則挖斗在土裡每步正負跳
-    const cCap = 0.5 * (E.mass.bucket + dig.mass) / dt / (BK.pts.length * 3)
+    const cCap = 0.5 * (kBase.m + dig.mass) / dt / (BK.pts.length * 3)
     // 斗底、斗背、刃口接觸土堆：支撐力＋切削阻力（與入土深度成正比）
     for (const pl of BK.pts) for (const z of [-0.45, 0, 0.45]) {
       const p = toWorld(K, V(pl.x, pl.y, z)), sy = soil.heightAt(p.x, p.z)
@@ -484,7 +508,7 @@ export function createSim(RAPIER, opts = {}) {
     const vT = velAt(K, tip), vCut = dot(vT, toothW)
     const depth = sy == null ? 0 : sy - tip.y
     // 刃口往前切：切下的土進斗（寬 1.0 m × 入土深度 × 切削距離）
-    if (depth > 0.02 && vCut > 0.03 && dig.V < vMax * 1.1) {
+    if (exc.tool === 'bucket' && depth > 0.02 && vCut > 0.03 && dig.V < vMax * 1.1) {
       let want = Math.min(vMax * 1.1 - dig.V, 1.0 * Math.min(depth, 0.5) * vCut * dt)
       let got = 0
       for (const z of [-0.35, 0, 0.35]) { const q = toWorld(K, V(BK.tip.x, BK.tip.y, z)); got -= soil.addAt(q.x, q.z, -want / 3) }
@@ -562,6 +586,7 @@ export function createSim(RAPIER, opts = {}) {
   }
   const relAngle = (pb, cb) => { const q = qmul(qconj(pb.rotation()), cb.rotation()); return 2 * Math.atan2(q.z, q.w) }
   const TRACK_HARD = +(globalThis.TRACK_HARD ?? 3)
+  let trackRubble = null
   const EXC_DTAU = +(globalThis.EXC_DTAU || 0.03)
 const BETA = 0.35
 
@@ -634,11 +659,13 @@ const BETA = 0.35
       const contacts = []
       for (const c of tr.pts) {
         const o = toWorld(U, c.o), down = dirWorld(U, c.dir)
-        const h = castDown(o, down, c.rest + 0.3, G_GROUND | G_TRUCK | G_SOIL)
+        const h = castDown(o, down, c.rest + 0.3, G_GROUND | G_TRUCK | G_SOIL | G_BLD)
         c.hit = false
         if (!h || h.toi > c.rest) { c.d.x = c.d.y = 0; c.fn = 0; c.ft = c.fl = 0; continue }
         const pen = c.rest - h.toi, p = add(o, scl(down, h.toi)), nrm = h.normal
-        const other = h.body && !h.body.isFixed() ? h.body : null
+        // 拆除碎塊：履帶壓上去當成地面（碎塊很輕，把履帶的硬彈簧反作用力加給它會違反 ωdt<1），改成被履帶慢慢壓碎
+        const rub = h.collider && trackRubble ? trackRubble(h.collider) : null
+        const other = !rub && h.body && !h.body.isFixed() ? h.body : null
         const vRel = sub(velAt(U, p), velAt(other, p))
         const vn = dot(vRel, nrm)
         // 履帶板與鋼板接觸：超過 15 mm（橡膠墊／履帶板彈性）後剛度提高 4 倍，模擬鋼對鋼硬接觸（再硬會超過 120 Hz 的穩定極限 ωdt<1，車身被撐起只剩後端著地時會每步跳）
@@ -650,6 +677,7 @@ const BETA = 0.35
         const mu = S.surfaces[h.surf].mu, fmax = mu * fn, ft = Math.hypot(fx, fy)
         if (ft > fmax && ft > 0) { const k = fmax / ft; fx *= k; fy *= k; c.d.x = -(fx + E.tangC * st) / E.tangK; c.d.y = -(fy + E.tangC * sl) / E.tangK }
         c.hit = true; c.fn = fn; c.surf = h.surf; c.p = p; c.pen = pen
+        if (rub) rub.crush(fn, dt)
         contacts.push({ c, p, nrm, t, l, fn, fx, fy, other, st })
         fSide += fx; nSide += fn; slipSum += Math.abs(st); n++
       }
@@ -1001,12 +1029,15 @@ const BETA = 0.35
     return { ok: true, msg: '已掛上：' + best.L.name }
   }
   let stepMs = 0
+  const hooks = { pre: [], post: [] }
   function step() {
     const t0 = (typeof performance !== 'undefined' ? performance : Date).now()
     for (const r of bodies) if (!r.body.isFixed()) { r.body.resetForces(true); r.body.resetTorques(true) }
     hydraulics(S.dt); tracks(S.dt); wheels(S.dt); chains(); rampsUpdate(); for (const cr of cranes) craneStep(cr, S.dt); digStep(S.dt); damageStep(S.dt)
+    for (const f of hooks.pre) f(S.dt)
     for (const cr of cranes) { const di = cr.di; if (cr.outrig !== 'stowed') { di.throttle = 0; di.park = true }; wheels(S.dt, cr.drv, di, cr.C.drive) }
     world.step()
+    for (const f of hooks.post) f(S.dt)
     time += S.dt
     stepMs = stepMs * 0.95 + ((typeof performance !== 'undefined' ? performance : Date).now() - t0) * 0.05
   }
@@ -1070,5 +1101,7 @@ const BETA = 0.35
     for (const w of truck.wheels) { w.dmg = 0; w.springHit = 0; if (w.burst) { w.burst = false; w.p = w.pNom } if (w.springBroken) { w.springBroken = false; w.ks /= 0.3 } }
     damage.frame = 0; damage.frameBent = false; damage.log.length = 0
   }
-  return { RAPIER, world, bodies, exc, truck, input, step, telemetry, tieDown, setRamps, crane, heavy, cranes, loads, craneHook, craneOutriggers, craneCounterweight, surfOf, soil, dig, damage, addPlate, repairTruck, set onSpawn(f) { onSpawn = f }, get time() { return time }, toWorld, dirWorld, math, SPEC }
+  const api = { RAPIER, world, bodies, exc, truck, input, step, setTool, hooks, internals: { set trackRubble(f) { trackRubble = f }, boxInertia, groups, G: { G_GROUND, G_EXC, G_TRUCK, G_CRANE, G_LOAD, G_SOIL, G_HEAVY, G_BLD }, castDown, velAt },  telemetry, tieDown, setRamps, crane, heavy, cranes, loads, craneHook, craneOutriggers, craneCounterweight, surfOf, soil, dig, damage, addPlate, repairTruck, set onSpawn(f) { onSpawn = f }, get time() { return time }, toWorld, dirWorld, math, SPEC }
+  if (opts.demolish) api.demo = createDemolition(api, opts.demolish)
+  return api
 }

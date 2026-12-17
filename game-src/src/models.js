@@ -673,6 +673,53 @@ const MODELS = (function (T) {
     const hook = new T.TorusGeometry(0.32, 0.1, 10, 22, PI * 1.45); const m = add(G, hook, M.steel, 0, -1.02, 0); m.rotation.z = PI * 0.95
   }
 
+  // ---------- 拆除工具（快速接頭換裝）：在工具座標畫（x 沿工具軸、y 為鉗口張開方向），整組再轉到挖斗剛體座標 ----------
+  // 鉗口的活動顎放在 data.jaw 群組（以銷軸為原點），畫面每格依物理的開口量轉動
+  function toolModel(key, A) {
+    const G = new T.Group(), R = new T.Group(); G.add(R); R.rotation.z = Math.atan2(A.d[1], A.d[0])
+    const data = { jaw: null, key }
+    // 快速接頭與上方銷座（所有工具共用）
+    for (const z of [-0.26, 0.26]) ext(R, M.dark, poly([[-0.18, -0.2], [0.4, -0.3], [0.4, 0.3], [-0.18, 0.24]]), z - 0.035, z + 0.035, 0.01)
+    cyl(R, M.steel, 0.1, 0.62, 0, 0, 0, 'z', 18); Bx(R, M.dark, 0.3, 0.45, -0.32, 0.32, -0.32, 0.32, 0.02)
+    const teeth = (parent, x0, x1, y, dir, n, r = 0.05) => { for (let k = 0; k < n; k++) { const x = x0 + (x1 - x0) * (k + 0.5) / n; for (const z of [-0.16, 0.16]) { const g = new T.ConeGeometry(r, r * 2.6, 5); const o = add(parent, g, M.steel, x, y + dir * r * 1.1, z); o.rotation.z = dir > 0 ? 0 : PI } } }
+    if (key === 'breaker') {
+      Bx(R, M.yellow, 0.42, 1.38, -0.25, 0.25, -0.25, 0.25, 0.05)
+      for (const z of [-0.26, 0.26]) Bx(R, M.dark, 0.5, 1.3, -0.2, 0.2, z - 0.01, z + 0.01, 0.005)
+      Bx(R, M.dark, 1.36, 1.5, -0.17, 0.17, -0.17, 0.17, 0.03)
+      cyl(R, M.steel, 0.075, 0.42, 1.68, 0, 0, 'x', 18)
+      { const g = new T.ConeGeometry(0.075, 0.14, 18); g.rotateZ(-PI / 2); add(R, g, M.steel, 1.96, 0, 0) }
+      for (const z of [-0.08, 0.08]) tube(R, M.hose, [[0.3, 0.3, z], [0.55, 0.38, z], [0.8, 0.27, z]], 0.03, 20)
+      plane(R, M.label, 0.6, 0.15, 0.9, 0, 0.255)
+    } else if (key === 'shear' || key === 'pulverizer' || key === 'grapple') {
+      const sh = key === 'shear', pu = key === 'pulverizer', gr = key === 'grapple'
+      const j = { shear: { n0: -0.08, piv: 1.1, L: 0.95 }, pulverizer: { n0: -0.12, piv: 1.0, L: 0.95 }, grapple: { n0: -0.3, piv: 0.75, L: 1.1 } }[key]
+      // 本體（迴轉座＋油缸外殼）
+      cyl(R, M.dark, 0.3, 0.12, 0.52, 0, 0, 'x', 28)
+      Bx(R, M.yellow, 0.58, j.piv + 0.05, -0.28, 0.28, gr ? -0.22 : -0.28, gr ? 0.22 : 0.28, 0.05)
+      cyl(R, M.chrome, 0.06, 0.5, j.piv - 0.3, 0.2, 0, 'x', 12)
+      // 固定顎（下）
+      const zs = gr ? [-0.32, 0, 0.32] : [0]
+      for (const z of zs) {
+        const w = gr ? 0.05 : sh ? 0.12 : 0.3
+        if (gr) ext(R, M.dark, poly([[j.piv - 0.1, j.n0 + 0.1], [j.piv + 0.6, j.n0 - 0.12], [j.piv + 1.12, j.n0 + 0.02], [j.piv + 1.1, j.n0 + 0.09], [j.piv + 0.6, j.n0 - 0.03], [j.piv, j.n0 + 0.22]]), z - w, z + w, 0.01)
+        else ext(R, sh ? M.dark : M.yellow, poly([[j.piv - 0.12, -0.3], [j.piv + 0.95, j.n0 - 0.12], [j.piv + 0.95, j.n0], [j.piv, j.n0], [j.piv - 0.12, -0.05]]), z - w, z + w, 0.015)
+      }
+      if (sh) Bx(R, M.steel, j.piv + 0.1, j.piv + 0.9, j.n0 - 0.03, j.n0 + 0.01, -0.13, 0.13, 0.005)
+      if (pu) teeth(R, j.piv + 0.15, j.piv + 0.9, j.n0, 1, 4)
+      // 活動顎（上），原點在銷軸
+      const Jg = new T.Group(); Jg.position.set(j.piv, j.n0, 0); R.add(Jg); data.jaw = Jg; data.L = j.L * 0.55
+      cyl(R, M.steel, 0.09, gr ? 0.85 : 0.66, j.piv, j.n0, 0, 'z', 16)
+      for (const z of zs) {
+        const w = gr ? 0.05 : sh ? 0.1 : 0.28
+        if (gr) ext(Jg, M.dark, poly([[-0.1, 0], [0.5, 0.25], [1.1, 0.06], [1.12, 0], [0.55, 0.13], [0, -0.05]]), z - w, z + w, 0.01)
+        else ext(Jg, M.yellow, poly([[-0.1, 0.02], [0.2, 0.32], [0.95, 0.16], [0.95, 0.01], [0, 0.01]]), z - w, z + w, 0.015)
+      }
+      if (sh) Bx(Jg, M.steel, 0.1, 0.9, 0.0, 0.04, -0.11, 0.11, 0.005)
+      if (pu) teeth(Jg, 0.15, 0.9, 0.01, -1, 4)
+    }
+    return { g: G, data }
+  }
+
   const builders = { '下部行走體': undercarriage, '上部旋轉體': upper, '大臂': boom, '小臂': arm, '挖斗': bucket, '拖車頭': tractor, '板車': trailer, '爬梯': ramp, '吊車底盤': craneCarrier, '吊車上車': craneUpper, '吊臂基節': craneBoom, '吊臂伸縮節': craneTele, '吊鉤': craneHook,
     '重吊底盤': heavyCarrier, '重吊上車': heavyUpper, '重吊基節': heavyBoom, '重吊伸縮節': heavyTele, '重吊吊鉤': heavyHook }
   return {
@@ -681,7 +728,7 @@ const MODELS = (function (T) {
     updateCraneTele,
     updateOutriggers(d, beam, jack) { if (!d) return; const bi = d.beamIn ?? 1.3, bo = d.beamOut ?? 2.3, jd = d.jackDrop ?? 0.5; for (const o of d.outr) { o.beam.position.z = o.zs * (bi + bo * beam); o.jack.position.y = (1 - jack) * jd - 0.06 * jack; o.wood.visible = jack > 0.6 } },
     updateCounterweight(d, cw, step = 12000) { if (!d || !d.cw) return; const n = Math.round(cw / step); d.cw.forEach((g, i) => { g.visible = i < n }) },
-    wheel, cylinder, updateTracks, tex, M,
+    wheel, cylinder, updateTracks, tex, M, toolModel,
     groundMaterial(surf, color) {
       const map = { asphalt: tex.asphalt, concrete: tex.concrete, gravel: tex.gravel, dirt: tex.dirt, steel: tex.steelPlate }[surf]
       if (!map) return null

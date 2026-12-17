@@ -5,6 +5,7 @@ import { createSim, SPEC } from '../src/sim.js'
 import { makeOps } from './craneops.mjs'
 import { makeTutor, TUTOR_SCENES } from '../src/tutor.js'
 import { heavyTests } from './heavy.mjs'
+import { demolishTests } from './demolish.mjs'
 await RAPIER.init()
 const g = SPEC.g, kN = v => (v / 1000).toFixed(1)
 const results = []
@@ -230,6 +231,7 @@ test('24. 教學示範：三台的自動示範都能完成目標', () => {
   return { ok: out.every(o => o.ok), detail: out.map(o => `${{ exc: '挖土機', crane: '吊車', truck: '拖車' }[o.key]} ${o.ok ? '完成' : '失敗'}（${o.sec.toFixed(0)} 秒）`).join('；') }
 })
 heavyTests({ test, mk, run, finite, SPEC, g, kN })
+demolishTests({ test, mk, run, finite, SPEC, g, kN })
 test('14. 效能：每步物理運算時間', () => {
   const sim = mk(); run(sim, 1); const t0 = performance.now(); run(sim, 10); const ms = (performance.now() - t0) / 1200
   return { ok: ms < 2, detail: `平均 ${ms.toFixed(3)} ms / 步（120 Hz 下佔 ${(ms * 120 / 10).toFixed(1)}% 單核 CPU）` }

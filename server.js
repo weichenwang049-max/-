@@ -7,7 +7,7 @@ function load(name, file) {
   const buf = fs.readFileSync(path.join(__dirname, 'public', file))
   pages[name] = { raw: buf, gz: zlib.gzipSync(buf, { level: 9 }) }
 }
-load('/', 'index.html'); load('/classic', 'classic.html')
+load('/', 'index.html'); load('/classic', 'classic.html'); load('/demolish', 'demolish.html')
 const rooms = new Map() // code -> { players: Map<id, p>, host, seats }
 let nextId = 1
 

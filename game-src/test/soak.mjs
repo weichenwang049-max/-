@@ -12,8 +12,8 @@ function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>
 function stick(R, rate = 2.5) { let v = 0, tgt = 0, t = 0; return dt => { t -= dt; if (t <= 0) { t = 0.5 + R() * 2.5; tgt = R() < 0.25 ? 0 : (R() * 2 - 1) } v += Math.max(-rate * dt, Math.min(rate * dt, tgt - v)); return v } }
 const kindOf = rec => /吊鉤$/.test(rec.name) ? 'load' : rec.vehicle === 'exc' && /大臂|小臂|挖斗/.test(rec.name) ? 'excArm' : rec.vehicle || 'load'
 
-function scenario(name, seed, drive) {
-  const R = rng(seed * 7919 + name.length), sim = createSim(RAPIER), dt = 1 / 120, I = sim.input
+function scenario(name, seed, drive, opts) {
+  const R = rng(seed * 7919 + name.length), sim = createSim(RAPIER, opts), dt = 1 / 120, I = sim.input
   const issues = [], hist = new Map(), seen = new Set()
   const flag = (type, rec, msg) => { const k = type + '|' + (rec ? rec.name : ''); if (seen.has(k)) return; seen.add(k); issues.push({ type, body: rec ? rec.name : '', t: +sim.time.toFixed(2), msg }) }
   const ctl = drive(sim, R)
@@ -22,6 +22,12 @@ function scenario(name, seed, drive) {
     const rest = i >= steps   // 最後 5 秒：放開所有操作、拉駐車，看會不會自己動
     if (!rest) ctl(dt, i); else if (i === steps) { zero(I); I.park = true; I.craneDrive.park = true; I.heavyDrive.park = true }
     const t0 = performance.now(); sim.step(); ms += performance.now() - t0; globalThis.__SOAK_HOOK && globalThis.__SOAK_HOOK(sim, i, name)
+    if (sim.demo) for (const p of sim.demo.pieces) {
+      const t = p.body.translation(), v = p.body.linvel(), rec = { name: '碎塊（' + sim.demo.MATS[p.mat].name + '）' }
+      if (![t.x, t.y, t.z, v.x, v.y, v.z].every(Number.isFinite)) flag('NaN', rec, '碎塊位置或速度變成 NaN')
+      else if (Math.hypot(v.x, v.y, v.z) > 25) flag('飛車', rec, `碎塊速度 ${Math.hypot(v.x, v.y, v.z).toFixed(1)} m/s`)
+      else if (t.y < -0.6) flag('穿地', rec, `碎塊掉到地面下 ${(-t.y).toFixed(2)} m`)
+    }
     for (const rec of sim.bodies) {
       const b = rec.body; if (b.isFixed()) continue
       const p = b.translation(), v = b.linvel(), w = b.angvel(), k = kindOf(rec), L = LIM[k] || LIM.load
@@ -41,7 +47,7 @@ function scenario(name, seed, drive) {
   }
   return { name, seed, issues, msPerStep: ms / (steps + 600) }
 }
-function zero(I) { for (const k of ['travel', 'turn', 'swing', 'boom', 'arm', 'bucket', 'throttle', 'brake', 'steer']) I[k] = 0; for (const k in I.crane) I.crane[k] = 0; for (const k in I.heavy) I.heavy[k] = 0; for (const D of [I.craneDrive, I.heavyDrive]) { D.throttle = D.steer = 0; D.brake = 1 } }
+function zero(I) { for (const k of ['travel', 'turn', 'swing', 'boom', 'arm', 'bucket', 'aux', 'throttle', 'brake', 'steer']) I[k] = 0; for (const k in I.crane) I.crane[k] = 0; for (const k in I.heavy) I.heavy[k] = 0; for (const D of [I.craneDrive, I.heavyDrive]) { D.throttle = D.steer = 0; D.brake = 1 } }
 
 const excDrive = (sim, R) => { const I = sim.input, s = ['travel', 'turn', 'swing', 'boom', 'arm', 'bucket'].map(k => [k, stick(R)]); return dt => { for (const [k, f] of s) I[k] = f(dt) } }
 const truckDrive = (sim, R) => { const I = sim.input, th = stick(R, 1), st = stick(R, 1.5); I.park = false; return (dt, i) => { const a = th(dt); I.throttle = Math.max(0, a); I.brake = Math.max(0, -a); I.steer = st(dt); if (i % 2400 === 1200) I.reverse = !I.reverse } }
@@ -59,10 +65,13 @@ const craneDrive = (sim, R, cr = sim.crane) => {
 const heavyDrive = (sim, R) => craneDrive(sim, R, sim.heavy)
 const allDrive = (sim, R) => { const a = excDrive(sim, R), b = truckDrive(sim, R), c = craneDrive(sim, R); return (dt, i) => { a(dt, i); b(dt, i); c(dt, i) } }
 
+// 拆除場：挖土機亂操作＋鉗口／破碎錘亂按，每 8 秒換一種工具（五種輪流）
+const DEMO = { excStart: { x: 2, y: 0, z: 0 }, trailerX: -300, craneAt: { x: -300, y: 0, z: -60 }, craneStowed: true, heavyAt: { x: -300, y: 0, z: 120 }, heavyStowed: true, craneLoads: [], heavyLoads: [], demolish: {} }
+const demoDrive = (sim, R) => { const a = excDrive(sim, R), aux = stick(R, 4), order = ['breaker', 'shear', 'grapple', 'pulverizer', 'bucket']; let k = 0; return (dt, i) => { a(dt, i); sim.input.aux = aux(dt); if (i % 960 === 959) { sim.input.aux = 0; sim.demo.setTool(order[k++ % 5]) } } }
 const out = []
-for (const seed of SEEDS) for (const [n, f] of [['挖土機亂操作', excDrive], ['拖車亂開', truckDrive], ['吊車吊臂亂操作後收腳行駛', craneDrive], ['200 噸吊車亂操作（含加卸配重）後收腳行駛', heavyDrive], ['三台同時亂開（含互撞）', allDrive]]) {
+for (const seed of SEEDS) for (const [n, f, o] of [['挖土機亂操作', excDrive], ['拖車亂開', truckDrive], ['吊車吊臂亂操作後收腳行駛', craneDrive], ['200 噸吊車亂操作（含加卸配重）後收腳行駛', heavyDrive], ['三台同時亂開（含互撞）', allDrive], ['拆除場：五種工具輪流亂操作', demoDrive, DEMO]]) {
   if (process.env.SC && !n.includes(process.env.SC)) continue
-  const r = scenario(n, seed, f); out.push(r)
+  const r = scenario(n, seed, f, o); out.push(r)
   console.log(`${r.issues.length ? 'FAIL' : 'PASS'} [種子 ${seed}] ${n}：${r.issues.length ? r.issues.map(x => `${x.type}@${x.t}s ${x.body} ${x.msg}`).join('；') : '沒有異常'}（${r.msPerStep.toFixed(3)} ms/步）`)
 }
 fs.writeFileSync(new URL('./soak.json', import.meta.url), JSON.stringify(out, null, 1))

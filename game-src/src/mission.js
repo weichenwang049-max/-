@@ -1,8 +1,12 @@
 // ---------------- 合作任務（單人也能玩：Tab 換車） ----------------
 // 單獨 200 噸吊車版（build.mjs 另外打包 crane200.html 時定義 SOLO200）：其他三台車停到 300 m 外霧裡，不參與
 const SOLO = typeof SOLO200 !== 'undefined'
+// 拆除場單機版（build.mjs 打包 demolish.html 時定義 DEMOLISH）：只有挖土機＋五種工具＋可破壞的建築
+const DEMO = typeof DEMOLISH !== 'undefined'
 // 連線版用的工地：吊物放在吊車旁邊，不壓在土堆上
-const ONLINE_SCENE = SOLO ? {
+const ONLINE_SCENE = DEMO ? {
+  craneLoads: [], heavyLoads: [], excStart: { x: 2, y: 0, z: 0 }, trailerX: -300, craneAt: { x: -300, y: 0, z: -60 }, craneStowed: true, heavyAt: { x: -300, y: 0, z: 120 }, heavyStowed: true, demolish: {},
+} : SOLO ? {
   craneLoads: [], excStart: { x: -300, y: 0, z: 60 }, trailerX: -300, craneAt: { x: -300, y: 0, z: -60 }, craneStowed: true,
 } : {
   craneLoads: [
@@ -34,7 +38,7 @@ function transformerOnBase() {
 }
 // 房主每 0.2 秒更新一次
 function missionStep() {
-  if (MISSION.done) return
+  if (MISSION.done || DEMO) return
   const G = MISSION.goals
   G[0] = sim.dig.onDeck >= 2.0
   G[1] = blockOnDeck()
@@ -49,6 +53,7 @@ function missionState() { return [MISSION.goals.map(g => g ? 1 : 0), R3(MISSION.
 function missionApply(m) { if (!m) return; MISSION.goals = m[0].map(Boolean); MISSION.time = m[1]; MISSION.done = !!m[2]; MISSION.dmg = m[3] }
 function missionUI() {
   const el = $('mission'); if (!el) return
+  if (DEMO) { el.innerHTML = DEMOV.mission(); return }
   if (SOLO) { el.innerHTML = `<b>任務</b>　${fmtTime(MISSION.time)}${MISSION.done ? '　<b style="color:#7fe07f">完成！</b>' : ''}<div class="${MISSION.goals[3] ? 'ok' : ''}">${MISSION.goals[3] ? '✓' : '○'} 把 85 t 變壓器吊到黃色基座上放穩</div>`; return }
   el.innerHTML = `<b>合作任務</b>　${fmtTime(MISSION.time)}${MISSION.done ? '　<b style="color:#7fe07f">完成！</b>' : ''}` + GOAL_TXT.map((t, i) => `<div class="${MISSION.goals[i] ? 'ok' : ''}">${MISSION.goals[i] ? '✓' : '○'} ${t}</div>`).join('') + (MISSION.dmg ? `<div style="color:#ff8a65">損壞 ${MISSION.dmg} 項</div>` : '')
 }

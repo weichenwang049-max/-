@@ -1,6 +1,6 @@
 // ---------------- 手機觸控：左右兩支搖桿＋動作按鈕 ----------------
 const TOUCH = {
-  state: { lx: 0, ly: 0, rx: 0, ry: 0, drive: false },
+  state: { lx: 0, ly: 0, rx: 0, ry: 0, drive: false, aux: 0 },
   on: false,
   init() {
     this.on = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window || /[?&]touch=1/.test(location.search)
@@ -36,7 +36,14 @@ const TOUCH = {
     $('stickL').hidden = v === 'spot'; $('stickR').hidden = v === 'spot' || (v === 'exc' && d)
     $('tDrive').hidden = !(v === 'exc' || v === 'crane' || v === 'heavy'); $('tDrive').textContent = d ? (v === 'exc' ? '改成操作手臂' : '改成操作吊臂') : (v === 'exc' ? '改成開車行走' : '改成開車')
     const B = { exc: [['ramps', '爬梯'], ['chains', '綁鏈']], truck: [['park', '駐車'], ['reverse', '倒車'], ['ramps', '爬梯'], ['chains', '綁鏈'], ['plate', '加鋼板']], crane: [['hook', '掛／解鉤'], ['outrig', '支撐腳'], ['cpark', '駐車'], ['creverse', '倒車'], ['lmi', '限制器']], heavy: [['hhook', '掛／解鉤'], ['houtrig', '支撐腳'], ['cwUp', '加配重'], ['cwDown', '卸配重'], ['hpark', '駐車'], ['hreverse', '倒車'], ['hlmi', '限制器']], spot: [['plate', '加鋼板'], ['repair', '修拖車']] }
-    $('tBtns').innerHTML = (B[v] || []).map(([a, t]) => `<button data-act="${a}">${t}</button>`).join('')
-    for (const b of $('tBtns').querySelectorAll('button')) b.onclick = () => act(b.dataset.act)
+    if (DEMO) B.exc = [['toolNext', '換工具：' + (sim.demo ? sim.demo.TOOLS[sim.exc.tool].short : '')]]
+    const T = DEMO && v === 'exc' && sim.demo ? sim.demo.TOOLS[sim.exc.tool] : null
+    const hold = T && (T.jaw || T.blowE) ? (T.blowE ? [['-1', '按住打擊']] : [['1', '張開'], ['-1', '夾緊']]) : []
+    $('tBtns').innerHTML = (B[v] || []).map(([a, t]) => `<button data-act="${a}">${t}</button>`).join('') + hold.map(([a, t]) => `<button data-hold="${a}" class="hold">${t}</button>`).join('')
+    for (const b of $('tBtns').querySelectorAll('button[data-act]')) b.onclick = () => act(b.dataset.act)
+    for (const b of $('tBtns').querySelectorAll('button[data-hold]')) {
+      const on = e => { e.preventDefault(); this.state.aux = +b.dataset.hold; b.classList.add('on') }, off = () => { this.state.aux = 0; b.classList.remove('on') }
+      b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off)
+    }
   },
 }
