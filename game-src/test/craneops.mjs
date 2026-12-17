@@ -1,6 +1,6 @@
 // 吊車自動操作（測試與示範用）：用簡單比例控制把吊鉤送到目標
-export function makeOps(sim) {
-  const C = sim.input.crane, cr = sim.crane
+export function makeOps(sim, cr = sim.crane) {
+  const C = cr.ci
   const run = (sec, f) => { for (let i = 0; i < Math.round(sec * 120); i++) { f && f(); sim.step() } }
   const sat = v => Math.max(-1, Math.min(1, v))
   function swingTo(ang, maxSec = 40) { run(maxSec, () => { const e = ang - cr.swingAng; C.swing = Math.abs(e) < 0.004 ? 0 : sat(e * 4) }); C.swing = 0; run(3) }
@@ -8,7 +8,7 @@ export function makeOps(sim) {
   function teleTo(ext, maxSec = 70) { run(maxSec, () => { const e = ext - cr.teleExt; C.tele = Math.abs(e) < 0.02 ? 0 : sat(e * 3) }); C.tele = 0; run(1) }
   function hookToHeight(y, maxSec = 60) { run(maxSec, () => { const e = y - cr.parts.Hk.body.translation().y; C.hoist = Math.abs(e) < 0.02 ? 0 : sat(e * 2) }); C.hoist = 0; run(2) }
   // 目標半徑：用變幅角換算
-  function radiusTo(R) { const P = sim.SPEC.crane; const L = P.tip.x + cr.teleExt, px = P.boomPivot.x; const c = (R - px) / L; luffTo(Math.acos(Math.max(-1, Math.min(1, c)))) }
+  function radiusTo(R) { const P = cr.C; const L = P.tip.x + cr.teleExt, px = P.boomPivot.x; const c = (R - px) / L; luffTo(Math.acos(Math.max(-1, Math.min(1, c)))) }
   // 把吊鉤移到目標正上方：依吊鉤實際位置反覆修正（等擺動停下）
   function hookOver(p, tries = 4) {
     const sl = () => cr.parts.Up.body.translation()

@@ -26,18 +26,22 @@ try {
   ok('第 5 人進不去（每房最多 4 人）', await E.evaluate(() => !document.getElementById('lobby').hidden && !HS.NET.online), '第 5 人回到大廳')
   const P = { A, B, C, D }, seat = {}
   for (const k in P) seat[k] = await P[k].evaluate(() => HS.active)
-  ok('座位分配：挖土機／拖車／吊車／現場指揮各一人', ['exc', 'truck', 'crane', 'spot'].every(s => Object.values(seat).includes(s)), JSON.stringify(seat))
+  ok('座位分配：挖土機／拖車／50 噸吊車／200 噸吊車各一人', ['exc', 'truck', 'crane', 'heavy'].every(s => Object.values(seat).includes(s)), JSON.stringify(seat))
   ok('只有一位房主跑物理', (await Promise.all(Object.values(P).map(p => p.evaluate(() => HS.NET.isHost)))).filter(Boolean).length === 1, '')
   const drv = Object.values(P)[Object.values(seat).indexOf('truck')]
   const trX = p => p.evaluate(() => HS.sim.truck.trailer.body.translation().x)
   const x0 = await trX(A)
-  await drv.keyboard.press(' '); await drv.keyboard.down('ArrowUp'); await A.waitForTimeout(6000); await drv.keyboard.up('ArrowUp'); await A.waitForTimeout(1500)
+  await drv.keyboard.press(' '); await drv.keyboard.down('ArrowUp'); await A.waitForTimeout(12000); await drv.keyboard.up('ArrowUp'); await A.waitForTimeout(1500)
   const xs = await Promise.all(Object.values(P).map(trX))
   ok('拖車司機（非房主也可）的操作送到房主並同步到每個人', xs[0] - x0 > 0.05 && Math.max(...xs) - Math.min(...xs) < 0.5, `房主看到前進 ${(xs[0] - x0).toFixed(2)} m；四人畫面位置 ${xs.map(x => x.toFixed(2)).join(' / ')}`)
   const other = Object.values(P).find(p => p !== drv && p !== A) || C
   await other.evaluate(() => HS.act('plate')); await A.waitForTimeout(5000)
   const pl = await Promise.all(Object.values(P).map(p => p.evaluate(() => HS.NET.plates)))
   ok('動作同步：有人按「加鋼板」，每個人的板車上都多一塊', pl.every(n => n === 1), '鋼板數 ' + pl.join(' / '))
+  { const hv = Object.values(P)[Object.values(seat).indexOf('heavy')]
+    await hv.evaluate(() => HS.act('cwDown')); await A.waitForTimeout(5000)
+    const cw = await Promise.all(Object.values(P).map(p => p.evaluate(() => HS.sim.heavy.cwTarget)))
+    ok('200 噸吊車：司機卸配重，每個人畫面的配重都同步', cw.every(x => x === 60000), '配重目標 ' + cw.map(x => x / 1000 + ' t').join(' / ')) }
   await A.context().close(); await B.waitForTimeout(3000)
   const rest = [B, C, D], hosts = await Promise.all(rest.map(p => p.evaluate(() => HS.NET.isHost)))
   const h = rest[hosts.indexOf(true)]

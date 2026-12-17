@@ -8,18 +8,25 @@ const ONLINE_SCENE = {
   ],
 }
 const ZONE = { x: 95, z: 0, r: 9 }
-const MISSION = { t0: 0, goals: [false, false, false], done: false, time: 0, dmg: 0 }
-const GOAL_TXT = ['挖土機：把 2 m³ 土（約 3.6 t）倒上板車', '吊車：把混凝土塊吊上板車', '拖車：載著土和混凝土塊開到終點綠圈（停穩）']
+// 200 噸吊車任務：把 85 t 變壓器吊到變電站基座（吊車另一側，半徑約 7.5 m）
+const BASE200 = { x: 20.4, z: 18.5, half: 2.2 }
+const MISSION = { t0: 0, goals: [false, false, false, false], done: false, time: 0, dmg: 0 }
+const GOAL_TXT = ['挖土機：把 2 m³ 土（約 3.6 t）倒上板車', '吊車：把混凝土塊吊上板車', '拖車：載著土和混凝土塊開到終點綠圈（停穩）', '200 噸吊車：把 85 t 變壓器吊到黃色基座上放穩']
 function restartMission() {
   NET.epoch++; NET.plates = 0
   resetWorld(ONLINE_SCENE)
-  Object.assign(MISSION, { t0: sim.time, goals: [false, false, false], done: false, time: 0, dmg: 0 })
+  Object.assign(MISSION, { t0: sim.time, goals: [false, false, false, false], done: false, time: 0, dmg: 0 })
 }
 function blockOnDeck() {
   const L = sim.crane.loads.find(l => l.name.startsWith('混凝土')); if (!L || sim.crane.attached === L) return false
   const Tr = sim.truck.trailer.body, q = Tr.rotation(), p0 = Tr.translation(), b = L.rec.body.translation()
   const lp = math.qrot(math.qconj(q), math.sub(b, p0))
   return lp.x > -0.2 && lp.x < 8.8 && Math.abs(lp.z) < 1.8 && lp.y > 0.7 && lp.y < 3
+}
+function transformerOnBase() {
+  const L = sim.loads.find(l => l.name.startsWith('變壓器')); if (!L || sim.heavy.attached === L) return false
+  const p = L.rec.body.translation(), v = L.rec.body.linvel()
+  return Math.abs(p.x - BASE200.x) < BASE200.half && Math.abs(p.z - BASE200.z) < BASE200.half && p.y < L.dims[1] + 0.3 && Math.hypot(v.x, v.y, v.z) < 0.05
 }
 // 房主每 0.2 秒更新一次
 function missionStep() {
@@ -29,8 +36,9 @@ function missionStep() {
   G[1] = blockOnDeck()
   const T = sim.truck.trailer.body.translation(), inZone = Math.hypot(T.x + 4 - ZONE.x, T.z - ZONE.z) < ZONE.r
   G[2] = G[0] && G[1] && inZone && Math.abs(sim.truck.speed) < 0.5
+  G[3] = G[3] || transformerOnBase()
   MISSION.time = sim.time - MISSION.t0; MISSION.dmg = sim.damage.log.length
-  if (G[2]) { MISSION.done = true; const msg = `任務完成！用時 ${fmtTime(MISSION.time)}${MISSION.dmg ? `，途中損壞 ${MISSION.dmg} 項` : '，車輛完好'}`; toast(msg); NET.event(msg) }
+  if (G[2] && G[3]) { MISSION.done = true; const msg = `任務完成！用時 ${fmtTime(MISSION.time)}${MISSION.dmg ? `，途中損壞 ${MISSION.dmg} 項` : '，車輛完好'}`; toast(msg); NET.event(msg) }
 }
 const fmtTime = s => `${Math.floor(s / 60)} 分 ${String(Math.floor(s % 60)).padStart(2, '0')} 秒`
 function missionState() { return [MISSION.goals.map(g => g ? 1 : 0), R3(MISSION.time), MISSION.done ? 1 : 0, MISSION.dmg] }

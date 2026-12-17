@@ -4,7 +4,7 @@ const { createSim, SPEC, math } = SIM
 const $ = id => document.getElementById(id)
 
 let marker = null, tutor = null, tutSpeed = 2
-let sim, scene, camera, renderer, sky, trackViz = null, teleViz = null, carrierViz = null, ropeViz = [], slingViz = [], meshes = [], wheelViz = [], cylViz = [], chainViz = [], active = 'exc'
+let sim, scene, camera, renderer, sky, trackViz = null, craneViz = {}, meshes = [], wheelViz = [], cylViz = [], chainViz = [], active = 'exc'
 const keys = {}
 const cam = { yaw: 2.0, pitch: 0.38, dist: 26, target: new T.Vector3() }
 
@@ -32,7 +32,7 @@ function makeShapeMesh(s) {
 
 function fitView() { const open = !$('panel').hidden, pw = open && innerWidth > 800 ? Math.min(470, innerWidth * 0.48) : 0, ph = open && innerWidth <= 800 ? innerHeight * 0.42 : 0; camera.aspect = innerWidth / innerHeight; camera.setViewOffset(innerWidth, innerHeight, pw / 2, ph / 2, innerWidth, innerHeight); camera.updateProjectionMatrix() }
 function build() {
-  meshes = []; wheelViz = []; cylViz = []; chainViz = []; ropeViz = []; slingViz = []; trackViz = teleViz = carrierViz = null; deckPiles = []; for (const k in lever) delete lever[k]
+  meshes = []; wheelViz = []; cylViz = []; chainViz = []; craneViz = { crane: { ropes: [], slings: [] }, heavy: { ropes: [], slings: [] } }; trackViz = null; deckPiles = []; for (const k in lever) delete lever[k]
   scene = new T.Scene()
   scene.background = new T.Color(0xbfd4e4)
   scene.fog = new T.Fog(0xbfd4e4, 80, 260)
@@ -52,9 +52,11 @@ function build() {
   buildSoil()
   { const z = new T.Mesh(new T.RingGeometry(ZONE.r - 0.6, ZONE.r, 64), new T.MeshBasicMaterial({ color: 0x40e070, side: T.DoubleSide, transparent: true, opacity: 0.75 })); z.rotation.x = -Math.PI / 2; z.position.set(ZONE.x, 0.03, ZONE.z); scene.add(z)
     const fl = new T.Mesh(new T.CircleGeometry(ZONE.r - 0.6, 64), new T.MeshBasicMaterial({ color: 0x40e070, transparent: true, opacity: 0.12 })); fl.rotation.x = -Math.PI / 2; fl.position.set(ZONE.x, 0.025, ZONE.z); scene.add(fl) }
+  { const h = BASE200.half, sq = new T.Shape(); sq.moveTo(-h, -h); sq.lineTo(h, -h); sq.lineTo(h, h); sq.lineTo(-h, h); sq.closePath(); const ho = new T.Path(); ho.moveTo(-h + 0.35, -h + 0.35); ho.lineTo(-h + 0.35, h - 0.35); ho.lineTo(h - 0.35, h - 0.35); ho.lineTo(h - 0.35, -h + 0.35); ho.closePath(); sq.holes.push(ho)
+    const b = new T.Mesh(new T.ShapeGeometry(sq), new T.MeshBasicMaterial({ color: 0xffc400, side: T.DoubleSide, transparent: true, opacity: 0.85 })); b.rotation.x = -Math.PI / 2; b.position.set(BASE200.x, 0.03, BASE200.z); scene.add(b) }
   marker = new T.Mesh(new T.RingGeometry(2.2, 2.6, 40), new T.MeshBasicMaterial({ color: 0xffd400, side: T.DoubleSide, transparent: true, opacity: 0.8 })); marker.rotation.x = -Math.PI / 2; marker.position.set(8, 0.03, -14); marker.visible = false; scene.add(marker)
   // 輪胎：位置群組 → 壓扁群組 → 轉動網格（精細胎面與輪圈）
-  for (const w of [...sim.truck.wheels, ...sim.crane.drv.wheels]) {
+  for (const w of [...sim.truck.wheels, ...sim.crane.drv.wheels, ...sim.heavy.drv.wheels]) {
     const pos = new T.Group(), squash = new T.Group(), spin = MODELS.wheel(w)
     squash.add(spin); pos.add(squash); scene.add(pos)
     wheelViz.push({ w, pos, squash, spin, ang: 0 })
@@ -64,18 +66,24 @@ function build() {
     for (let k = 0; k < n; k++) parts.push(MODELS.cylinder(scene))
     cylViz.push({ c, parts, n })
   }
-  { const Cs = SPEC.crane, P = sim.crane.parts
-    cylViz.push({ c: { name: '變幅油缸', parent: P.Up, child: P.Bm, base: Cs.luffBase, rod: Cs.luffRod, Lmin: 2.3 }, parts: [MODELS.cylinder(scene, true)], n: 1 })
-    const ropeMat = new T.MeshStandardMaterial({ color: 0x9aa0a4, metalness: 0.9, roughness: 0.35 }), slingMat = new T.MeshStandardMaterial({ color: 0xe0b020, roughness: 0.7 })
-    for (let k = 0; k < 4; k++) { const m = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 6), ropeMat); m.castShadow = true; scene.add(m); ropeViz.push(m) }
-    for (let k = 0; k < 4; k++) { const m = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 6), slingMat); scene.add(m); slingViz.push(m) } }
+  const ropeMat = new T.MeshStandardMaterial({ color: 0x9aa0a4, metalness: 0.9, roughness: 0.35 }), slingMat = new T.MeshStandardMaterial({ color: 0xe0b020, roughness: 0.7 })
+  for (const [key, cr, nm, Lmin, nRope] of [['crane', sim.crane, '變幅油缸', 2.3, 4], ['heavy', sim.heavy, '重吊變幅油缸', 3.0, 8]]) {
+    const Cs = cr.C, P = cr.parts, V = craneViz[key]
+    cylViz.push({ c: { name: nm, parent: P.Up, child: P.Bm, base: Cs.luffBase, rod: Cs.luffRod, Lmin }, parts: [MODELS.cylinder(scene, key === 'crane')], n: 1 })
+    for (let k = 0; k < nRope; k++) { const m = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 6), ropeMat); m.castShadow = true; scene.add(m); V.ropes.push(m) }
+    for (let k = 0; k < 4; k++) { const m = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 6), slingMat); scene.add(m); V.slings.push(m) }
+  }
   fitView()
 }
 
 function addBodyMesh(rec) {
   const g = new T.Group(); scene.add(g)
   const model = MODELS.build(rec)
-  if (model) { g.add(model.g); if (rec.name === '下部行走體') trackViz = model.data; if (rec.name === '吊臂伸縮節') teleViz = model.data; if (rec.name === '吊車底盤') carrierViz = model.data }
+  if (model) { g.add(model.g); if (rec.name === '下部行走體') trackViz = model.data
+    const key = rec.vehicle === 'heavy' ? 'heavy' : 'crane', V = craneViz[key]
+    if (rec.name === '吊臂伸縮節' || rec.name === '重吊伸縮節') V.tele = model.data
+    if (rec.name === '吊車底盤' || rec.name === '重吊底盤') V.carrier = model.data
+    if (rec.name === '重吊上車') V.upper = model.data }
   else for (const s of rec.shapes) g.add(makeShapeMesh(s))
   meshes.push({ rec, g })
   if (rec.name === '挖斗') { bucketSoil = new T.Mesh(new T.SphereGeometry(0.5, 14, 10), soilMat()); bucketSoil.position.set(0.55, -0.42, 0); bucketSoil.castShadow = true; g.add(bucketSoil) }
@@ -117,7 +125,7 @@ function placeRod(mesh, A, B, r) {
   mesh.position.copy(A).addScaledVector(d, 0.5); mesh.scale.set(r, L, r)
   mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize())
 }
-const CYL_R = { '變幅油缸': [0.19, 0.12], '大臂油缸': [0.08, 0.045], '小臂油缸': [0.095, 0.052], '挖斗油缸': [0.08, 0.045] }
+const CYL_R = { '變幅油缸': [0.19, 0.12], '重吊變幅油缸': [0.3, 0.2], '大臂油缸': [0.08, 0.045], '小臂油缸': [0.095, 0.052], '挖斗油缸': [0.08, 0.045] }
 
 function draw(dt) {
   for (const { rec, g } of meshes) {
@@ -150,10 +158,12 @@ function draw(dt) {
     })
   }
   // 吊車鋼索、吊帶、伸縮臂節
-  { const cr = sim.crane, P = cr.parts, C = SPEC.crane
-    MODELS.updateCraneTele(teleViz, cr.teleExt || 0); MODELS.updateOutriggers(carrierViz, cr.beam, cr.jack)
-    ropeViz.forEach((m, k) => { const z = -0.2 + k * 0.13, A = tv(sim.toWorld(P.Tl.body, math.V(C.tip.x, C.tip.y - 0.3, z))), B = tv(sim.toWorld(P.Hk.body, math.V(0, 0.1, z * 0.75))); placeRod(m, A, B, 0.011) })
-    slingViz.forEach((m, k) => { const s = cr.slings[k]; m.visible = !!s; if (!s) return; const A = tv(sim.toWorld(P.Hk.body, math.V(0, -0.62, 0))), B = tv(sim.toWorld(s.load.rec.body, s.pt)); placeRod(m, A, B, 0.02) }) }
+  for (const [key, cr] of [['crane', sim.crane], ['heavy', sim.heavy]]) {
+    const P = cr.parts, C = cr.C, V = craneViz[key], big = key === 'heavy', n = V.ropes.length
+    MODELS.updateCraneTele(V.tele, cr.teleExt || 0); MODELS.updateOutriggers(V.carrier, cr.beam, cr.jack); MODELS.updateCounterweight(V.upper, cr.cw || 0)
+    V.ropes.forEach((m, k) => { const z = (big ? -0.3 : -0.2) + k * (big ? 0.086 : 0.13), A = tv(sim.toWorld(P.Tl.body, math.V(C.tip.x, C.tip.y - (big ? 0.42 : 0.3), z))), B = tv(sim.toWorld(P.Hk.body, math.V(0, big ? 0.18 : 0.1, z * 0.75))); placeRod(m, A, B, big ? 0.014 : 0.011) })
+    V.slings.forEach((m, k) => { const s = cr.slings[k]; m.visible = !!s; if (!s) return; const A = tv(sim.toWorld(P.Hk.body, math.V(0, big ? -1.0 : -0.62, 0))), B = tv(sim.toWorld(s.load.rec.body, s.pt)); placeRod(m, A, B, big ? 0.035 : 0.02) })
+  }
   // 綁鏈
   while (chainViz.length > sim.truck.chains.length) scene.remove(chainViz.pop())
   sim.truck.chains.forEach((ch, i) => {
@@ -163,7 +173,7 @@ function draw(dt) {
     chainViz[i].material.color.setHex(ch.T > 30e3 ? 0xff5030 : 0xffd400)
   })
   // 相機跟隨
-  const hk = sim.crane.parts.Hk.body.translation(), su = sim.crane.parts.Up.body.translation()
+  const cf = active === 'heavy' ? sim.heavy : sim.crane, hk = cf.parts.Hk.body.translation(), su = cf.parts.Up.body.translation()
   const focus = active === 'exc' ? sim.exc.parts.U.body.translation() : active === 'truck' || active === 'spot' ? sim.truck.trailer.body.translation() : { x: (hk.x + su.x) / 2, y: Math.max(0, (hk.y + su.y) / 2 - 1.5), z: (hk.z + su.z) / 2 }
   const fx = active === 'truck' ? 6 : 0
   const lk = window.__dbg && window.__dbg.lock
@@ -195,7 +205,7 @@ function localPacket(dt, veh) {
       boom: ramp('boom', cl(ax(['i', 'k']) + (drive ? 0 : ry))), bucket: ramp('bucket', cl(ax(['u', 'o']) - (drive ? 0 : rx))) }
   }
   if (veh === 'truck') return { throttle: ramp('thr', cl((keys.arrowup ? 1 : 0) + Math.max(0, ry)), 1.2), brake: ramp('brk', cl((keys.arrowdown ? 1 : 0) + Math.max(0, -ry)), 3), steer: ramp('steer', cl((keys.arrowleft ? 1 : 0) - (keys.arrowright ? 1 : 0) - lx), 1.2) }
-  if (veh === 'crane') {
+  if (veh === 'crane' || veh === 'heavy') {
     const drive = t.drive
     return { swing: cl(ax(['q', 'e']) - (drive ? 0 : lx)), luff: cl(ax(['i', 'k']) + (drive ? 0 : ly)), tele: cl(ax(['l', 'j']) + (drive ? 0 : rx)), hoist: cl(ax(['u', 'o']) + (drive ? 0 : ry)),
       dThr: ramp('cthr', cl((keys.arrowup ? 1 : 0) + (drive ? Math.max(0, ry) : 0)), 1.2), dBrk: ramp('cbrk', cl((keys.arrowdown ? 1 : 0) + (drive ? Math.max(0, -ry) : 0)), 3), dSteer: ramp('csteer', cl((keys.arrowleft ? 1 : 0) - (keys.arrowright ? 1 : 0) - (drive ? lx : 0)), 1.0) }
@@ -204,16 +214,16 @@ function localPacket(dt, veh) {
 }
 // 把某台車的搖桿量寫進物理輸入（沒人開的車搖桿歸零）
 function applyPacket(veh, a) {
-  const I = sim.input, C = I.crane, D = I.craneDrive, z = a || {}
+  const I = sim.input, z = a || {}
   if (veh === 'exc') for (const k of ['travel', 'turn', 'swing', 'boom', 'arm', 'bucket']) I[k] = +z[k] || 0
   if (veh === 'truck') { I.throttle = +z.throttle || 0; I.brake = +z.brake || 0; I.steer = +z.steer || 0 }
-  if (veh === 'crane') { C.swing = +z.swing || 0; C.luff = +z.luff || 0; C.tele = +z.tele || 0; C.hoist = +z.hoist || 0; D.throttle = +z.dThr || 0; D.brake = +z.dBrk || 0; D.steer = +z.dSteer || 0 }
+  if (veh === 'crane' || veh === 'heavy') { const C = veh === 'heavy' ? I.heavy : I.crane, D = veh === 'heavy' ? I.heavyDrive : I.craneDrive; C.swing = +z.swing || 0; C.luff = +z.luff || 0; C.tele = +z.tele || 0; C.hoist = +z.hoist || 0; D.throttle = +z.dThr || 0; D.brake = +z.dBrk || 0; D.steer = +z.dSteer || 0 }
 }
 function controls(dt) {
   if (tutor && tutor.phase === 'demo') return
   const mine = localPacket(dt, active)
   if (NET.online && !NET.isHost) { NET.sendInput(active, mine); return }
-  for (const v of ['exc', 'truck', 'crane']) {
+  for (const v of MODES) {
     if (v === active) applyPacket(v, mine)
     else if (NET.online) applyPacket(v, NET.remoteInput(v))
     else applyPacket(v, null)
@@ -225,7 +235,7 @@ addEventListener('keydown', e => {
   if (k === 'tab') { e.preventDefault(); nextMode() }
   if (k === ' ') e.preventDefault()
   if (k.startsWith('arrow')) e.preventDefault()
-  const map = { exc: { b: 'chains', f: 'ramps' }, truck: { ' ': 'park', r: 'reverse', b: 'chains', f: 'ramps', p: 'plate' }, crane: { g: 'hook', x: 'lmi', ' ': 'cpark', r: 'creverse', n: 'outrig', b: 'chains', f: 'ramps' } }
+  const map = { exc: { b: 'chains', f: 'ramps' }, truck: { ' ': 'park', r: 'reverse', b: 'chains', f: 'ramps', p: 'plate' }, crane: { g: 'hook', x: 'lmi', ' ': 'cpark', r: 'creverse', n: 'outrig', b: 'chains', f: 'ramps' }, heavy: { g: 'hhook', x: 'hlmi', ' ': 'hpark', r: 'hreverse', n: 'houtrig', v: 'cwUp', c: 'cwDown', b: 'chains', f: 'ramps' } }
   const name = (map[active] || {})[k]; if (name) act(name)
   if (k === 'h') toggleHelp()
   if (k === 'm') togglePanel()
@@ -244,6 +254,13 @@ function doAct(name, who) {
     case 'hook': say(sim.craneHook().msg); break
     case 'outrig': say(sim.craneOutriggers()); break
     case 'lmi': sim.crane.lmiOn = !sim.crane.lmiOn; say(sim.crane.lmiOn ? '力矩限制器已開啟' : '注意：力矩限制器已關閉，超載會翻車'); break
+    case 'hpark': { const H = sim.input.heavyDrive; if (sim.heavy.outrig !== 'stowed') say('200 噸吊車支撐腳還沒收起，不能開車'); else { H.park = !H.park; say(H.park ? '200 噸吊車駐車煞車' : '200 噸吊車放開駐車，可以開了') } } break
+    case 'hreverse': { const H = sim.input.heavyDrive; H.reverse = !H.reverse; say(H.reverse ? '200 噸吊車倒車檔' : '200 噸吊車前進檔') } break
+    case 'hhook': say('200 噸吊車：' + sim.craneHook(sim.heavy).msg); break
+    case 'houtrig': say('200 噸吊車：' + sim.craneOutriggers(sim.heavy)); break
+    case 'hlmi': sim.heavy.lmiOn = !sim.heavy.lmiOn; say(sim.heavy.lmiOn ? '200 噸吊車力矩限制器已開啟' : '注意：200 噸吊車力矩限制器已關閉，超載會翻車'); break
+    case 'cwUp': say('200 噸吊車：' + sim.craneCounterweight(sim.heavy, 1)); break
+    case 'cwDown': say('200 噸吊車：' + sim.craneCounterweight(sim.heavy, -1)); break
     case 'ramps': { const s = sim.truck.rampState; sim.setRamps(s === 'down' || s === 'lowering'); say(s === 'down' || s === 'lowering' ? '收起爬梯' : '放下爬梯') } break
     case 'chains': { const on = !sim.truck.chains.length; sim.tieDown(on); say(on ? '綁鏈固定挖土機' : '解開綁鏈') } break
     case 'plate': if (sim.damage.payload > 80000) say('甲板放不下了'); else { sim.addPlate(5000); NET.plates++; say('放上一塊 5 t 鋼板') } break
@@ -259,28 +276,28 @@ function status(t) {
   $('status').textContent = active === 'exc'
     ? `挖土機　履帶 ${e.tracks.map(x => x.vBelt.toFixed(1)).join(' / ')} m/s　傾斜 ${(e.tilt * 57.3).toFixed(1)}°　斗內 ${t.soil.bucketV.toFixed(2)} m³（${(t.soil.bucketMass / 1000).toFixed(2)} t）${t.soil.cut > 0.01 ? '　切削中' : ''}　${RAMP_TXT[k.rampState]}${k.chains.length ? '　已綁鏈' : ''}`
     : `拖車　${(Math.abs(k.speed) * 3.6).toFixed(0)} km/h　${k.rpm.toFixed(0)} rpm　載重 ${(k.payload / 1000).toFixed(1)}／30 t${k.payloadRatio > 1 ? '（超載 ' + ((k.payloadRatio - 1) * 100).toFixed(0) + '%）' : ''}　${k.park ? '駐車煞車' : k.reverse ? '倒車檔' : '前進檔'}　${RAMP_TXT[k.rampState]}${k.chains.length ? '　已綁鏈' : ''}`
-  if (active === 'crane') { const c = t.crane
-    $('status').innerHTML = `吊車　半徑 ${c.radius.toFixed(1)} m　臂長 ${c.boomLen.toFixed(1)} m　仰角 ${(c.luffAng * 57.3).toFixed(0)}°　吊重 ${(c.load / 1000).toFixed(1)} t／額定 ${c.rated.toFixed(1)} t　<b style="color:${c.ratio > 1 ? '#ff5a4a' : c.ratio > 0.9 ? '#ffb020' : '#7fe07f'}">負荷率 ${(c.ratio * 100).toFixed(0)}%</b>${c.attached ? '　吊著：' + c.attached : ''}${c.outrig === 'stowed' ? `<br>行駛　${(Math.abs(c.speed) * 3.6).toFixed(0)} km/h　${c.park ? '駐車煞車中（空白鍵放開）' : c.reverse ? '倒車檔' : '前進檔'}` : ''}${c.warn.length ? '<br><b style="color:#ff8a65">' + c.warn.join('　') + '</b>' : ''}` }
+  if (active === 'crane' || active === 'heavy') { const c = active === 'heavy' ? t.heavy : t.crane
+    $('status').innerHTML = `${active === 'heavy' ? '200 噸吊車　配重 ' + (c.cw / 1000).toFixed(0) + ' t' : '吊車'}　半徑 ${c.radius.toFixed(1)} m　臂長 ${c.boomLen.toFixed(1)} m　仰角 ${(c.luffAng * 57.3).toFixed(0)}°　吊重 ${(c.load / 1000).toFixed(1)} t／額定 ${c.rated.toFixed(1)} t　<b style="color:${c.ratio > 1 ? '#ff5a4a' : c.ratio > 0.9 ? '#ffb020' : '#7fe07f'}">負荷率 ${(c.ratio * 100).toFixed(0)}%</b>${c.attached ? '　吊著：' + c.attached : ''}${c.outrig === 'stowed' ? `<br>行駛　${(Math.abs(c.speed) * 3.6).toFixed(0)} km/h　${c.park ? '駐車煞車中（空白鍵放開）' : c.reverse ? '倒車檔' : '前進檔'}` : ''}${c.warn.length ? '<br><b style="color:#ff8a65">' + c.warn.join('　') + '</b>' : ''}` }
   if (toastT > 0) { toastT -= 0.2; if (toastT <= 0) $('toast').hidden = true }
-  { const o = sim.crane.outrig; $('outBtn').textContent = (o === 'set' || o === 'deploying' ? '收起支撐腳' : '放下支撐腳') + ' (N)' }
-  $('chainBtn').textContent = sim.truck.chains.length ? '解開綁鏈 (B)' : '綁鏈固定 (B)'; $('lmiBtn').textContent = sim.crane.lmiOn ? '力矩限制器：開 (X)' : '力矩限制器：關 (X)'; $('lmiBtn').classList.toggle('warnb', !sim.crane.lmiOn)
+  { const o = (active === 'heavy' ? sim.heavy : sim.crane).outrig; $('outBtn').textContent = (o === 'set' || o === 'deploying' ? '收起支撐腳' : '放下支撐腳') + ' (N)' }
+  $('chainBtn').textContent = sim.truck.chains.length ? '解開綁鏈 (B)' : '綁鏈固定 (B)'; { const lc = active === 'heavy' ? sim.heavy : sim.crane; $('lmiBtn').textContent = lc.lmiOn ? '力矩限制器：開 (X)' : '力矩限制器：關 (X)'; $('lmiBtn').classList.toggle('warnb', !lc.lmiOn) }
   if (active === 'spot') $('status').textContent = '現場指揮：看整個工地、放鋼板、修拖車。按 Tab 或「換車」去開沒人開的車。'
   $('rampBtn').textContent = (k.rampState === 'down' || k.rampState === 'lowering' ? '收起爬梯' : '放下爬梯') + ' (F)'
 }
-const MODES = ['exc', 'truck', 'crane'], MODE_NAME = { exc: '挖土機', truck: '拖車', crane: '吊車', spot: '現場指揮（觀看）' }
-function setMode(m) { active = m; for (const k in lever) delete lever[k]; setTimeout(() => TOUCH.layout()); $('mode').textContent = MODE_NAME[active]; if (active === 'crane' && cam.dist < 30) cam.dist = 34; for (const b of ['hookBtn', 'lmiBtn', 'outBtn']) $(b).hidden = active !== 'crane'; for (const b of ['plateBtn', 'repairBtn']) $(b).hidden = active !== 'truck' && active !== 'spot' }
+const MODES = ['exc', 'truck', 'crane', 'heavy'], MODE_NAME = { exc: '挖土機', truck: '拖車', crane: '50 噸吊車', heavy: '200 噸吊車', spot: '現場指揮（觀看）' }
+function setMode(m) { active = m; for (const k in lever) delete lever[k]; setTimeout(() => TOUCH.layout()); $('mode').textContent = MODE_NAME[active]; if (active === 'crane' && cam.dist < 30) cam.dist = 34; if (active === 'heavy' && cam.dist < 40) cam.dist = 48; for (const b of ['hookBtn', 'lmiBtn', 'outBtn']) $(b).hidden = active !== 'crane' && active !== 'heavy'; for (const b of ['cwUpBtn', 'cwDnBtn']) $(b).hidden = active !== 'heavy'; for (const b of ['plateBtn', 'repairBtn']) $(b).hidden = active !== 'truck' && active !== 'spot' }
 function nextMode() {
   if (tutor && tutor.phase === 'demo') return
-  if (!NET.online) return setMode(MODES[(MODES.indexOf(active) + 1) % 3])
+  if (!NET.online) return setMode(MODES[(MODES.indexOf(active) + 1) % MODES.length])
   // 連線：輪到下一台沒人開的車，或當現場指揮
   const order = [...MODES, 'spot'], i = order.indexOf(active)
-  for (let k = 1; k <= 4; k++) { const v = order[(i + k) % 4]; if (v === 'spot' || !NET.seats[v]) { NET.claim(v); return } }
+  for (let k = 1; k <= order.length; k++) { const v = order[(i + k) % order.length]; if (v === 'spot' || !NET.seats[v]) { NET.claim(v); return } }
 }
 let toastT = 0
 function toast(msg) { $('toast').textContent = msg; $('toast').hidden = false; toastT = 3 }
-function outToggle() { act('outrig') }
-function hookToggle() { act('hook') }
-function lmiToggle() { act('lmi') }
+function outToggle() { act(active === 'heavy' ? 'houtrig' : 'outrig') }
+function hookToggle() { act(active === 'heavy' ? 'hhook' : 'hook') }
+function lmiToggle() { act(active === 'heavy' ? 'hlmi' : 'lmi') }
 function toggleRamps() { act('ramps') }
 function togglePanel() { const p = $('panel'); p.hidden = !p.hidden; $('panelBtn').classList.toggle('on', !p.hidden); fitView() }
 function toggleHelp() { const h = $('help'); h.hidden = !h.hidden; $('helpBtn').classList.toggle('on', !h.hidden) }
@@ -346,6 +363,14 @@ function panel(t) {
     h += row('力矩限制器', c.lmiOn ? '開啟' : '關閉', !c.lmiOn) + row('變幅油缸', MPa(c.luffP) + ' MPa · ' + kN(c.luffF) + ' kN', c.luffP > 30e6) + row('伸縮油缸', kN(c.teleF) + ' kN') + row('迴轉扭力', kN(c.swingTau) + ' kN·m')
     h += row('支撐腳負荷', c.pads.map(f => (f / 9810).toFixed(1)).join(' / ') + ' t', c.pads.some(f => f < 1)) + row('車身傾斜', (c.tilt * 57.3).toFixed(2) + '°', c.tilt > 0.02)
     if (c.slings.length) h += row('吊帶張力', c.slings.map(kN).join(' / ') + ' kN') }
+  { const c = t.heavy
+    h += `</table><h3>200 噸全地形吊車</h3><table>${row('總重', (c.mass / 1000).toFixed(1) + ' t（含吊鉤與配重）')}${row('配重', (c.cw / 1000).toFixed(0) + ' t ／ 72 t' + (c.cwTarget !== c.cw ? '（裝卸中 → ' + (c.cwTarget / 1000).toFixed(0) + ' t）' : ''))}${row('作業半徑／臂長', c.radius.toFixed(2) + ' m ／ ' + c.boomLen.toFixed(2) + ' m（伸出 ' + c.teleExt.toFixed(2) + ' m）')}${row('吊臂仰角／迴轉角', (c.luffAng * 57.3).toFixed(1) + '° ／ ' + (c.swingAng * 57.3).toFixed(1) + '°')}`
+    h += row('鋼索張力', kN(c.T) + ' kN（16 股，每股 ' + kN(c.T / 16) + ' kN）' + (c.stall ? '　捲揚機失速' : ''), c.stall)
+    h += row('吊重／額定', (c.load / 1000).toFixed(2) + ' t ／ ' + c.rated.toFixed(1) + ' t　負荷率 ' + (c.ratio * 100).toFixed(0) + '%', c.ratio > 0.9) + row('傾翻吊重（穩定度）', c.tipLoad == null || !isFinite(c.tipLoad) ? '—' : (c.tipLoad / 1000).toFixed(1) + ' t')
+    h += row('力矩限制器', c.lmiOn ? '開啟' : '關閉', !c.lmiOn) + row('變幅油缸', MPa(c.luffP) + ' MPa · ' + kN(c.luffF) + ' kN', c.luffP > 30e6) + row('伸縮油缸', kN(c.teleF) + ' kN') + row('迴轉扭力', kN(c.swingTau) + ' kN·m')
+    h += row('支撐腳負荷', c.pads.map(f => (f / 9810).toFixed(1)).join(' / ') + ' t', c.outrig === 'set' && c.pads.some(f => f < 5)) + row('車身傾斜', (c.tilt * 57.3).toFixed(2) + '°', c.tilt > 0.02)
+    if (c.outrig === 'stowed') h += row('輪胎荷重（12 顆）', c.wheels.map(w => (w.fz / 9810).toFixed(1)).join(' / ') + ' t')
+    if (c.slings.length) h += row('吊帶張力', c.slings.map(kN).join(' / ') + ' kN') }
   h += `</table><h3>挖土</h3><table>${row('斗內', t.soil.bucketV.toFixed(2) + ' m³ · ' + (t.soil.bucketMass / 1000).toFixed(2) + ' t（容量 0.9 m³）')}${row('切削', (t.soil.cut * 60).toFixed(2) + ' m³/min · 土壤阻力 ' + kN(t.soil.force) + ' kN')}${row('土堆剩下', t.soil.pile.toFixed(1) + ' m³')}`
   h += '</table><h3>輪胎（每顆）</h3><table class=tires><tr><th>位置</th><th>荷重 kN</th><th>負荷率</th><th>胎損</th><th>胎壓 kPa</th><th>變形 mm</th><th>懸吊 mm</th><th>縱/側力 kN</th></tr>'
   k.wheels.forEach((w, i) => { h += `<tr${w.p < 300e3 || w.loadRatio > 1 || w.springBroken ? ' class=warn' : ''}><td>${w.axle.replace('板車', '板')} ${i}</td><td>${kN(w.fz)}</td><td>${(w.loadRatio * 100).toFixed(0)}%</td><td>${w.burst ? '爆胎' : (w.dmg * 100).toFixed(0) + '%'}${w.springBroken ? '・彈簧斷' : ''}</td><td>${(w.p / 1000).toFixed(0)}</td><td>${mm(w.defl)}</td><td>${mm(w.susp)}</td><td>${kN(w.fx)}/${kN(w.fy)}</td></tr>` })
@@ -410,7 +435,7 @@ function tutorCheck(t) {
   }
 }
 function tutGo() { if (!tutor) return; if (tutor.phase === 'demo' || tutor.phase === 'demoDone') startPractice(); else startLesson(tutor.key) }
-function tutExit() { tutor = null; $('tut').hidden = true; $('tutBtn').classList.remove('on'); for (const k of ['boom', 'arm', 'bucket', 'swing', 'travel', 'turn', 'throttle', 'brake', 'steer']) sim.input[k] = 0; for (const k of Object.keys(sim.input.crane)) sim.input.crane[k] = 0 }
+function tutExit() { tutor = null; $('tut').hidden = true; $('tutBtn').classList.remove('on'); for (const k of ['boom', 'arm', 'bucket', 'swing', 'travel', 'turn', 'throttle', 'brake', 'steer']) sim.input[k] = 0; for (const k of Object.keys(sim.input.crane)) sim.input.crane[k] = 0; for (const k of Object.keys(sim.input.heavy)) sim.input.heavy[k] = 0 }
 function tutSpeedToggle() { tutSpeed = tutSpeed === 1 ? 2 : tutSpeed === 2 ? 4 : 1; $('tutSpeed').textContent = '示範速度 ' + tutSpeed + '×'; if (tutor && tutor.phase === 'demo') $('tutPhase').textContent = '自動示範（' + tutSpeed + '× 速度）' }
 
 // ---------------- 大廳與房間 ----------------
@@ -420,7 +445,7 @@ function lobbyInit() {
   $('lbName').value = localStorage.getItem('hsName') || ''
   if (room) $('lbRoom').value = room
   const name = () => { const n = $('lbName').value.trim() || '玩家' + Math.floor(Math.random() * 90 + 10); localStorage.setItem('hsName', n); return n }
-  $('lbSolo').onclick = () => { lobbyShow(false); NET.myName = name(); toast('單人模式：Tab 換車，三台都自己開；按 T 看教學') }
+  $('lbSolo').onclick = () => { lobbyShow(false); NET.myName = name(); toast('單人模式：Tab 換車，四台都自己開（含 200 噸吊車）；按 T 看教學') }
   $('lbCreate').onclick = () => { const code = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join(''); lobbyShow(false); NET.connect(code, name()) }
   $('lbJoin').onclick = () => { const code = $('lbRoom').value.trim().toUpperCase(); if (!code) { toast('請輸入房號'); return } lobbyShow(false); NET.connect(code, name()) }
   if (location.protocol === 'file:') { $('lbCreate').disabled = $('lbJoin').disabled = true; $('lbNote').textContent = '連線版要從網站打開（例如 Render 網址），這個檔案只能玩單人。' }
@@ -472,7 +497,7 @@ async function start() {
   $('snd').onclick = audioInit
   $('plateBtn').onclick = addPlate; $('repairBtn').onclick = repairTruck; $('tutBtn').onclick = toggleTutMenu; $('tutGo').onclick = tutGo; $('tutExit').onclick = tutExit; $('tutSpeed').onclick = tutSpeedToggle
   for (const b of document.querySelectorAll('[data-lesson]')) b.onclick = () => startLesson(b.dataset.lesson)
-  $('modeBtn').onclick = nextMode; $('tMode').onclick = nextMode; $('hookBtn').onclick = hookToggle; $('lmiBtn').onclick = lmiToggle; $('outBtn').onclick = outToggle
+  $('modeBtn').onclick = nextMode; $('tMode').onclick = nextMode; $('hookBtn').onclick = hookToggle; $('lmiBtn').onclick = lmiToggle; $('outBtn').onclick = outToggle; $('cwUpBtn').onclick = () => act('cwUp'); $('cwDnBtn').onclick = () => act('cwDown')
   $('loading').remove(); TOUCH.init(); lobbyInit()
   requestAnimationFrame(loop)
 }

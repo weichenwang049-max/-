@@ -1,7 +1,7 @@
 // ---------------- 連線：房主跑物理，其他人送搖桿量、收畫面狀態 ----------------
 const R3 = x => Math.round(x * 1000) / 1000
 const NET = {
-  online: false, isHost: true, myId: 0, myName: '', room: '', host: 0, seats: { exc: null, truck: null, crane: null }, players: [],
+  online: false, isHost: true, myId: 0, myName: '', room: '', host: 0, seats: { exc: null, truck: null, crane: null, heavy: null }, players: [],
   ws: null, inputs: {}, lastIn: 0, inSent: null, events: [], evSeq: 0, evSeen: 0, snapT: 0, telT: 0, soilT: 0, soilSent: -1,
   buf: [], lastTel: null, epoch: 0, gotFirst: false, plates: 0, needFull: false,
   connect(room, name) {
@@ -47,11 +47,11 @@ const NET = {
     const b = []
     for (const r of sim.bodies) { if (r.body.isFixed()) continue; const p = r.body.translation(), q = r.body.rotation(), v = r.body.linvel(), w = r.body.angvel(); b.push(R3(p.x), R3(p.y), R3(p.z), R3(q.x), R3(q.y), R3(q.z), R3(q.w), R3(v.x), R3(v.y), R3(v.z), R3(w.x), R3(w.y), R3(w.z)) }
     const wh = []
-    for (const w of [...sim.truck.wheels, ...sim.crane.drv.wheels]) { const c = w.center || { x: 0, y: -99, z: 0 }; wh.push(R3(c.x), R3(c.y), R3(c.z), R3(w.defl), R3(w.steerAng || 0), R3(w.omega), Math.round(w.p / 1000), w.burst ? 1 : 0) }
+    for (const w of [...sim.truck.wheels, ...sim.crane.drv.wheels, ...sim.heavy.drv.wheels]) { const c = w.center || { x: 0, y: -99, z: 0 }; wh.push(R3(c.x), R3(c.y), R3(c.z), R3(w.defl), R3(w.steerAng || 0), R3(w.omega), Math.round(w.p / 1000), w.burst ? 1 : 0) }
     const cr = sim.crane, dg = sim.dig, dm = sim.damage, tk = sim.truck
     const s = { t: 'snap', ep: this.epoch, tm: R3(sim.time), b, wh, np: this.plates,
       tr: sim.exc.tracks.map(t => R3(t.vBelt || 0)),
-      cr: [R3(cr.teleExt || 0), R3(cr.beam), R3(cr.jack), cr.outrig, R3(cr.L0), cr.lmiOn ? 1 : 0, cr.attached ? cr.loads.indexOf(cr.attached) : -1, cr.drv.park ? 1 : 0, cr.drv.reverse ? 1 : 0, R3(cr.drv.speed)],
+      cr: this.crState(cr), hv: this.crState(sim.heavy),
       tk: [tk.rampState, tk.chains.length ? 1 : 0, sim.input.park ? 1 : 0, sim.input.reverse ? 1 : 0],
       dg: [R3(dg.V), R3(dg.onDeck), R3(dg.spilled), dg.deckSoil.map(q => [R3(q.x), R3(q.z), R3(q.V)])],
       dm: [R3(dm.frame), dm.frameBent ? 1 : 0, Math.round(dm.payload), R3(dm.ratio), dm.log.length, dm.log.slice(-6)],
@@ -71,6 +71,14 @@ const NET = {
     if (this.telT <= 0) { this.telT = 0.2; this.ws.send('{"t":"tel","d":' + JSON.stringify(sim.telemetry()) + '}') }
   },
 
+  crState(cr) { return [R3(cr.teleExt || 0), R3(cr.beam), R3(cr.jack), cr.outrig, R3(cr.L0), cr.lmiOn ? 1 : 0, cr.attached ? sim.loads.indexOf(cr.attached) : -1, cr.drv.park ? 1 : 0, cr.drv.reverse ? 1 : 0, R3(cr.drv.speed), Math.round(cr.cw || 0), Math.round(cr.cwTarget || 0)] },
+  crApply(cr, a) {
+    const [te, bm, jk, out, L0, lmi, att, pk, rv, sp, cw, cwT] = a
+    cr.teleExt = te; cr.beam = bm; cr.jack = jk; cr.outrig = out; cr.L0 = L0; cr.lmiOn = !!lmi; cr.drv.park = !!pk; cr.drv.reverse = !!rv; cr.drv.speed = sp
+    if (cw != null) { cr.cw = cw; cr.cwTarget = cwT }
+    const L = att >= 0 ? sim.loads[att] : null
+    if (L !== cr.attached) { cr.attached = L; cr.slings = L ? L.points.map(pt => ({ load: L, pt, L0: L.slingL, T: 0 })) : [] }
+  },
   // ---- 其他人：收狀態、內插 ----
   onSnap(m) {
     if (this.isHost) return
@@ -80,12 +88,9 @@ const NET = {
     this.gotFirst = true
     // 不需要內插的狀態直接套用最新的
     let i = 0
-    for (const w of [...sim.truck.wheels, ...sim.crane.drv.wheels]) { const a = m.wh.slice(i, i + 8); i += 8; w.center = a[1] < -50 ? null : { x: a[0], y: a[1], z: a[2] }; w.defl = a[3]; w.steerAng = a[4]; w.omega = a[5]; w.p = a[6] * 1000; w.burst = !!a[7] }
+    for (const w of [...sim.truck.wheels, ...sim.crane.drv.wheels, ...sim.heavy.drv.wheels]) { const a = m.wh.slice(i, i + 8); i += 8; w.center = a[1] < -50 ? null : { x: a[0], y: a[1], z: a[2] }; w.defl = a[3]; w.steerAng = a[4]; w.omega = a[5]; w.p = a[6] * 1000; w.burst = !!a[7] }
     sim.exc.tracks.forEach((t, k) => { t.vBelt = m.tr[k] })
-    const cr = sim.crane, [te, bm, jk, out, L0, lmi, att, pk, rv, sp] = m.cr
-    cr.teleExt = te; cr.beam = bm; cr.jack = jk; cr.outrig = out; cr.L0 = L0; cr.lmiOn = !!lmi; cr.drv.park = !!pk; cr.drv.reverse = !!rv; cr.drv.speed = sp
-    const L = att >= 0 ? cr.loads[att] : null
-    if (L !== cr.attached) { cr.attached = L; cr.slings = L ? L.points.map(pt => ({ load: L, pt, L0: L.slingL, T: 0 })) : [] }
+    this.crApply(sim.crane, m.cr); if (m.hv) this.crApply(sim.heavy, m.hv)
     const [rs, ch, park, rev] = m.tk
     sim.truck.rampState = rs; if (!!ch !== !!sim.truck.chains.length) sim.tieDown(!!ch); sim.input.park = !!park; sim.input.reverse = !!rev
     const [V, onDeck, sp2, piles] = m.dg
