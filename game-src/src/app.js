@@ -50,7 +50,7 @@ function build() {
   for (const rec of sim.bodies) addBodyMesh(rec)
   sim.onSpawn = addBodyMesh
   buildSoil()
-  { const z = new T.Mesh(new T.RingGeometry(ZONE.r - 0.6, ZONE.r, 64), new T.MeshBasicMaterial({ color: 0x40e070, side: T.DoubleSide, transparent: true, opacity: 0.75 })); z.rotation.x = -Math.PI / 2; z.position.set(ZONE.x, 0.03, ZONE.z); scene.add(z)
+  if (!SOLO) { const z = new T.Mesh(new T.RingGeometry(ZONE.r - 0.6, ZONE.r, 64), new T.MeshBasicMaterial({ color: 0x40e070, side: T.DoubleSide, transparent: true, opacity: 0.75 })); z.rotation.x = -Math.PI / 2; z.position.set(ZONE.x, 0.03, ZONE.z); scene.add(z)
     const fl = new T.Mesh(new T.CircleGeometry(ZONE.r - 0.6, 64), new T.MeshBasicMaterial({ color: 0x40e070, transparent: true, opacity: 0.12 })); fl.rotation.x = -Math.PI / 2; fl.position.set(ZONE.x, 0.025, ZONE.z); scene.add(fl) }
   { const h = BASE200.half, sq = new T.Shape(); sq.moveTo(-h, -h); sq.lineTo(h, -h); sq.lineTo(h, h); sq.lineTo(-h, h); sq.closePath(); const ho = new T.Path(); ho.moveTo(-h + 0.35, -h + 0.35); ho.lineTo(-h + 0.35, h - 0.35); ho.lineTo(h - 0.35, h - 0.35); ho.lineTo(h - 0.35, -h + 0.35); ho.closePath(); sq.holes.push(ho)
     const b = new T.Mesh(new T.ShapeGeometry(sq), new T.MeshBasicMaterial({ color: 0xffc400, side: T.DoubleSide, transparent: true, opacity: 0.85 })); b.rotation.x = -Math.PI / 2; b.position.set(BASE200.x, 0.03, BASE200.z); scene.add(b) }
@@ -239,7 +239,7 @@ addEventListener('keydown', e => {
   const name = (map[active] || {})[k]; if (name) act(name)
   if (k === 'h') toggleHelp()
   if (k === 'm') togglePanel()
-  if (k === 't' && !NET.online) toggleTutMenu()
+  if (k === 't' && !NET.online && !SOLO) toggleTutMenu()
 })
 // 動作：連線時送給房主執行，單人直接執行
 function act(name) { if (NET.online && !NET.isHost) NET.sendAct(name); else doAct(name, NET.myName || '') }
@@ -284,7 +284,7 @@ function status(t) {
   if (active === 'spot') $('status').textContent = '現場指揮：看整個工地、放鋼板、修拖車。按 Tab 或「換車」去開沒人開的車。'
   $('rampBtn').textContent = (k.rampState === 'down' || k.rampState === 'lowering' ? '收起爬梯' : '放下爬梯') + ' (F)'
 }
-const MODES = ['exc', 'truck', 'crane', 'heavy'], MODE_NAME = { exc: '挖土機', truck: '拖車', crane: '50 噸吊車', heavy: '200 噸吊車', spot: '現場指揮（觀看）' }
+const MODES = SOLO ? ['heavy'] : ['exc', 'truck', 'crane', 'heavy'], MODE_NAME = { exc: '挖土機', truck: '拖車', crane: '50 噸吊車', heavy: '200 噸吊車', spot: '現場指揮（觀看）' }
 function setMode(m) { active = m; for (const k in lever) delete lever[k]; setTimeout(() => TOUCH.layout()); $('mode').textContent = MODE_NAME[active]; if (active === 'crane' && cam.dist < 30) cam.dist = 34; if (active === 'heavy' && cam.dist < 40) cam.dist = 48; for (const b of ['hookBtn', 'lmiBtn', 'outBtn']) $(b).hidden = active !== 'crane' && active !== 'heavy'; for (const b of ['cwUpBtn', 'cwDnBtn']) $(b).hidden = active !== 'heavy'; for (const b of ['plateBtn', 'repairBtn']) $(b).hidden = active !== 'truck' && active !== 'spot' }
 function nextMode() {
   if (tutor && tutor.phase === 'demo') return
@@ -489,8 +489,9 @@ function tireFault(kind) {
 
 async function start() {
   await RAPIER.init()
+  if (SOLO) SPEC.soil.mounds = []
   sim = createSim(RAPIER, ONLINE_SCENE)
-  window.__dbg = { cam, sim: () => sim, setActive: a => active = a, startLesson, startPractice, get tutor() { return tutor }, set speed(v) { tutSpeed = v } }; build()
+  window.__dbg = { viz: () => ({ scene, meshes, wheelViz, cylViz, craneViz }), cam, sim: () => sim, setActive: a => active = a, startLesson, startPractice, get tutor() { return tutor }, set speed(v) { tutSpeed = v } }; build()
   $('tireSel').innerHTML = sim.truck.wheels.map((w, i) => `<option value=${i}>${i}：${w.axle} ${w.mount.z > 0 ? '左' : '右'}${Math.abs(w.mount.z) > 0.9 ? '外' : '內'}</option>`).join('')
   $('chainBtn').onclick = toggleChains; $('rampBtn').onclick = toggleRamps; $('panelBtn').onclick = togglePanel; $('helpBtn').onclick = toggleHelp
   $('leakBtn').onclick = () => tireFault('leak'); $('burstBtn').onclick = () => tireFault('burst'); $('fixBtn').onclick = () => tireFault('fix')
@@ -498,7 +499,9 @@ async function start() {
   $('plateBtn').onclick = addPlate; $('repairBtn').onclick = repairTruck; $('tutBtn').onclick = toggleTutMenu; $('tutGo').onclick = tutGo; $('tutExit').onclick = tutExit; $('tutSpeed').onclick = tutSpeedToggle
   for (const b of document.querySelectorAll('[data-lesson]')) b.onclick = () => startLesson(b.dataset.lesson)
   $('modeBtn').onclick = nextMode; $('tMode').onclick = nextMode; $('hookBtn').onclick = hookToggle; $('lmiBtn').onclick = lmiToggle; $('outBtn').onclick = outToggle; $('cwUpBtn').onclick = () => act('cwUp'); $('cwDnBtn').onclick = () => act('cwDown')
-  $('loading').remove(); TOUCH.init(); lobbyInit()
+  $('loading').remove(); TOUCH.init()
+  if (SOLO) { lobbyShow(false); document.title = '200 噸全地形吊車 AT-200'; document.querySelector('.bar > b').textContent = 'AT-200 200 噸吊車'; for (const b of ['tutBtn', 'modeBtn', 'chainBtn', 'rampBtn', 'tMode']) $(b).hidden = true; setMode('heavy'); toast('200 噸吊車：N 收放支撐腳、V／C 加卸配重、G 掛鉤、H 看全部按鍵') }
+  else lobbyInit()
   requestAnimationFrame(loop)
 }
 start()
