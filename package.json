@@ -1,7 +1,7 @@
 {
   "name": "excavator-online",
-  "version": "1.0.0",
-  "description": "多人手機網頁拆房子遊戲",
+  "version": "2.0.0",
+  "description": "重機工地 Online：挖土機、拖車、吊車 1–4 人合作",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

@@ -1,0 +1,41 @@
+// ---------------- 合作任務（單人也能玩：Tab 換車） ----------------
+// 連線版用的工地：吊物放在吊車旁邊，不壓在土堆上
+const ONLINE_SCENE = {
+  craneLoads: [
+    { name: '混凝土塊 4.8 t', abs: true, x: 12, z: -8, hx: 1.0, hy: 0.5, hz: 1.0, mass: 4800, color: 0x9a9a94, sling: 3.2 },
+    { name: '鋼樑束 2.4 t', abs: true, x: 16, z: -5, hx: 3.0, hy: 0.2, hz: 0.3, mass: 2400, color: 0x5a6670, sling: 4.0 },
+    { name: '預力梁 12 t', abs: true, x: 20, z: -22, hx: 0.4, hy: 0.4, hz: 4.0, mass: 12300, color: 0xb0aca2, sling: 5.0 },
+  ],
+}
+const ZONE = { x: 95, z: 0, r: 9 }
+const MISSION = { t0: 0, goals: [false, false, false], done: false, time: 0, dmg: 0 }
+const GOAL_TXT = ['挖土機：把 2 m³ 土（約 3.6 t）倒上板車', '吊車：把混凝土塊吊上板車', '拖車：載著土和混凝土塊開到終點綠圈（停穩）']
+function restartMission() {
+  NET.epoch++; NET.plates = 0
+  resetWorld(ONLINE_SCENE)
+  Object.assign(MISSION, { t0: sim.time, goals: [false, false, false], done: false, time: 0, dmg: 0 })
+}
+function blockOnDeck() {
+  const L = sim.crane.loads.find(l => l.name.startsWith('混凝土')); if (!L || sim.crane.attached === L) return false
+  const Tr = sim.truck.trailer.body, q = Tr.rotation(), p0 = Tr.translation(), b = L.rec.body.translation()
+  const lp = math.qrot(math.qconj(q), math.sub(b, p0))
+  return lp.x > -0.2 && lp.x < 8.8 && Math.abs(lp.z) < 1.8 && lp.y > 0.7 && lp.y < 3
+}
+// 房主每 0.2 秒更新一次
+function missionStep() {
+  if (MISSION.done) return
+  const G = MISSION.goals
+  G[0] = sim.dig.onDeck >= 2.0
+  G[1] = blockOnDeck()
+  const T = sim.truck.trailer.body.translation(), inZone = Math.hypot(T.x + 4 - ZONE.x, T.z - ZONE.z) < ZONE.r
+  G[2] = G[0] && G[1] && inZone && Math.abs(sim.truck.speed) < 0.5
+  MISSION.time = sim.time - MISSION.t0; MISSION.dmg = sim.damage.log.length
+  if (G[2]) { MISSION.done = true; const msg = `任務完成！用時 ${fmtTime(MISSION.time)}${MISSION.dmg ? `，途中損壞 ${MISSION.dmg} 項` : '，車輛完好'}`; toast(msg); NET.event(msg) }
+}
+const fmtTime = s => `${Math.floor(s / 60)} 分 ${String(Math.floor(s % 60)).padStart(2, '0')} 秒`
+function missionState() { return [MISSION.goals.map(g => g ? 1 : 0), R3(MISSION.time), MISSION.done ? 1 : 0, MISSION.dmg] }
+function missionApply(m) { if (!m) return; MISSION.goals = m[0].map(Boolean); MISSION.time = m[1]; MISSION.done = !!m[2]; MISSION.dmg = m[3] }
+function missionUI() {
+  const el = $('mission'); if (!el) return
+  el.innerHTML = `<b>合作任務</b>　${fmtTime(MISSION.time)}${MISSION.done ? '　<b style="color:#7fe07f">完成！</b>' : ''}` + GOAL_TXT.map((t, i) => `<div class="${MISSION.goals[i] ? 'ok' : ''}">${MISSION.goals[i] ? '✓' : '○'} ${t}</div>`).join('') + (MISSION.dmg ? `<div style="color:#ff8a65">損壞 ${MISSION.dmg} 項</div>` : '')
+}

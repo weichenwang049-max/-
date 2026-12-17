@@ -1,25 +1,25 @@
-# 重機工地 Online：多人拆房子
+# 重機工地 Online
 
-最多 4 人用手機或電腦各開一台挖土機，一起拆同一棟房子，打下最多牆塊的人贏。
+手機與電腦都能玩的網頁遊戲：挖土機、拖車、吊車三台真實物理重機（Rapier 物理引擎、120 Hz）。
 
-## 本機執行
+- **單人遊戲**：自己用 Tab 輪流開三台，可看教學示範（T）。
+- **連線合作**：建立房間得到 4 碼房號，把邀請連結傳給朋友。每房最多 4 人：挖土機、拖車、吊車三位司機，加上一位現場指揮（觀看、加鋼板、修拖車）。
+- **合作任務**：挖 2 m³ 土倒上板車、吊車把混凝土塊吊上板車，拖車載到終點綠圈停穩。
+- 舊版拆房子在 `/classic`。
+
+## 運作方式
+
+第一個進房的人是房主，物理在房主的裝置上跑；其他人送操作給房主，房主每秒廣播 15 次車輛狀態。房主離開時，下一位玩家自動接手。
+
+## 執行
 
 ```
 npm install
-npm start
+npm start          # http://localhost:3000
 ```
 
-開啟 http://localhost:3000 ，輸入名字和房號。朋友輸入同一個房號就會進到同一個工地。
+部署：Render 免費 Web Service（render.yaml），健康檢查 `/health`。
 
-## 部署到 Render（免費）
+## 改遊戲
 
-1. 登入 https://render.com （可用 GitHub 帳號）。
-2. New → Blueprint，選這個 repo，Render 會讀 `render.yaml` 自動建立服務。
-3. 部署完成後會拿到 `https://excavator-online-xxxx.onrender.com`，把網址傳給朋友即可。
-
-免費方案閒置 15 分鐘會休眠，第一個人打開時要等大約一分鐘喚醒。
-
-## 架構
-
-- `server.js`：Node + ws。房間、玩家座位（最多 4 人）、被打掉的牆塊、分數。
-- `public/index.html`：Three.js + cannon-es 單檔遊戲。牆塊破壞由伺服器裁定後廣播；挖土機姿態每秒同步 15 次；碎塊物理在各自裝置上計算。
+原始碼在 `game-src/`（從模擬器專案來，build.mjs 把 three.js、Rapier 與 src/*.js 打包成單一 `public/index.html`）。要重新打包需在模擬器專案中安裝 three@0.160 與 @dimforge/rapier3d-compat@0.21 後執行 `node build.mjs`。
