@@ -411,12 +411,14 @@ export function createSim(RAPIER, opts = {}) {
     const K = exc.parts.K.body, SO = S.soil
     const vMax = S.bucketCap
     let fTot = 0, cut = 0
+    // 顯式阻尼要守 c·dt/m < 1：所有接觸點的阻尼合計不超過 0.5·m/dt，否則挖斗在土裡每步正負跳
+    const cCap = 0.5 * (E.mass.bucket + dig.mass) / dt / (BK.pts.length * 3)
     // 斗底、斗背、刃口接觸土堆：支撐力＋切削阻力（與入土深度成正比）
     for (const pl of BK.pts) for (const z of [-0.45, 0, 0.45]) {
       const p = toWorld(K, V(pl.x, pl.y, z)), sy = soil.heightAt(p.x, p.z)
       if (sy == null) continue
       const d = sy - p.y; if (d <= 0) continue
-      const v = velAt(K, p), c = Math.min(1.2e4, 1.2e5 * d), kN = Math.min(6e3, 1e5 * d) // 鬆土承載力有上限：壓太大會陷進去
+      const v = velAt(K, p), c = Math.min(1.2e4, cCap, 1.2e5 * d), kN = Math.min(6e3, 1e5 * d) // 鬆土承載力有上限：壓太大會陷進去
       const f = add(V(0, kN, 0), scl(v, -c)); forceAt(K, f, p); fTot += len(f)
     }
     dig.force = fTot
@@ -503,7 +505,9 @@ export function createSim(RAPIER, opts = {}) {
     return I
   }
   const relAngle = (pb, cb) => { const q = qmul(qconj(pb.rotation()), cb.rotation()); return 2 * Math.atan2(q.z, q.w) }
-  const BETA = 0.35
+  const TRACK_HARD = +(globalThis.TRACK_HARD ?? 3)
+  const EXC_DTAU = +(globalThis.EXC_DTAU || 0.03)
+const BETA = 0.35
 
   function hydraulics(dt) {
     const P = exc.parts, cyl = exc.cyl
@@ -533,10 +537,12 @@ export function createSim(RAPIER, opts = {}) {
       const omegaCmd = Math.abs(dLdth) > 1e-3 ? vCmd / dLdth : 0
       const omegaRel = dot(sub(cb.angvel(), pb.angvel()), axis)
       const I = subtreeInertia(subtree[k], pin, axis)
-      c.tau += BETA * I * (omegaCmd - omegaRel) / dt
       // 溢流閥：力量上限 = 壓力 × 面積
       const fMax = E.reliefPa * c.ap, fMin = -E.reliefPa * c.ar
       const tLo = Math.min(fMax * dLdth, fMin * dLdth), tHi = Math.max(fMax * dLdth, fMin * dLdth)
+      // 反作用力也推動上車與整台機器（等效慣量比子樹小），所以限制每步建壓速度，避免每步正負跳動
+      const dMax = EXC_DTAU * Math.max(-tLo, tHi)
+      c.tau += clamp(BETA * I * (omegaCmd - omegaRel) / dt, -dMax, dMax)
       c.tau = clamp(c.tau, tLo, tHi)
       // 油缸到底（關節限位）且沒有操作時，洩掉頂住限位的多餘壓力
       const lj = exc.joints[c.joint].lim
@@ -579,8 +585,8 @@ export function createSim(RAPIER, opts = {}) {
         const other = h.body && !h.body.isFixed() ? h.body : null
         const vRel = sub(velAt(U, p), velAt(other, p))
         const vn = dot(vRel, nrm)
-        // 履帶板與鋼板接觸：超過 15 mm（橡膠墊／履帶板彈性）後剛度提高 11 倍，模擬鋼對鋼硬接觸
-        const fn = Math.max(0, E.contactK * pen + 10 * E.contactK * Math.max(0, pen - 0.015) - E.contactC * vn)
+        // 履帶板與鋼板接觸：超過 15 mm（橡膠墊／履帶板彈性）後剛度提高 4 倍，模擬鋼對鋼硬接觸（再硬會超過 120 Hz 的穩定極限 ωdt<1，車身被撐起只剩後端著地時會每步跳）
+        const fn = Math.max(0, E.contactK * pen + TRACK_HARD * E.contactK * Math.max(0, pen - 0.015) - E.contactC * vn)
         let t = sub(fwd, scl(nrm, dot(fwd, nrm))); t = norm(t); const l = cross(nrm, t)
         const st = dot(vRel, t) - tr.vBelt, sl = dot(vRel, l)
         c.d.x += st * dt; c.d.y += sl * dt
