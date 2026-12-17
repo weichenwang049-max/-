@@ -49,6 +49,7 @@ const MODELS = (function (T) {
     tex.vent = canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#e0a000'; g.fillRect(0, 0, w, h); g.fillStyle = '#1a1a1a'; for (let x = 6; x < w - 6; x += 10) g.fillRect(x, 6, 5, h - 12) }, 1, 1)
     tex.label = canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = 'bold 92px Arial, sans-serif'; g.fillStyle = '#151515'; g.textBaseline = 'middle'; g.fillText('EX-210', 20, h / 2 + 4) }, 1, 1)
     tex.label.wrapS = tex.label.wrapT = T.ClampToEdgeWrapping
+    tex.label200 = canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = 'bold 92px Arial, sans-serif'; g.fillStyle = '#151515'; g.textBaseline = 'middle'; g.fillText('AT-200', 24, h / 2 + 4) }, 1, 1); tex.label200.wrapS = tex.label200.wrapT = T.ClampToEdgeWrapping
     tex.label50 = canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = 'bold 92px Arial, sans-serif'; g.fillStyle = '#ffffff'; g.textBaseline = 'middle'; g.fillText('TC-50', 40, h / 2 + 4) }, 1, 1); tex.label50.wrapS = tex.label50.wrapT = T.ClampToEdgeWrapping
   }
 
@@ -80,6 +81,7 @@ const MODELS = (function (T) {
     M.vent = new T.MeshStandardMaterial({ map: tex.vent, roughness: 0.5 })
     M.label = new T.MeshStandardMaterial({ map: tex.label, transparent: true, roughness: 0.4 })
     M.label50 = new T.MeshStandardMaterial({ map: tex.label50, transparent: true, roughness: 0.4 })
+    M.label200 = new T.MeshStandardMaterial({ map: tex.label200, transparent: true, roughness: 0.4 })
     M.red = P({ color: 0xc81e16, roughness: 0.38, metalness: 0.05, clearcoat: 0.8, clearcoatRoughness: 0.22, roughnessMap: tex.grime })
     M.redDark = P({ color: 0x8e140f, roughness: 0.5, metalness: 0.1, clearcoat: 0.4, roughnessMap: tex.grime })
     M.white = P({ color: 0xeeeeea, roughness: 0.35, metalness: 0.05, clearcoat: 0.7 })
@@ -422,7 +424,7 @@ const MODELS = (function (T) {
     const tg = tireGeometry(R, W, rr)
     const t = add(g, tg, M.rubber); t.castShadow = true
     // 輪圈：外圈＋內凹輪盤（朝外）＋手孔＋輪轂＋螺帽
-    const rimMat = w.axle.includes('板車') || w.axle.includes('吊車') ? M.rimWhite : M.rimSteel, f = out
+    const rimMat = w.axle.includes('板車') || w.axle.includes('吊車') || w.axle.includes('重吊') ? M.rimWhite : M.rimSteel, f = out
     cyl(g, rimMat, rr, W * 0.92, 0, 0, 0, 'z', 32)
     cyl(g, M.rimSteel, rr * 1.02, 0.02, 0, 0, f * W * 0.45, 'z', 32)
     cyl(g, rimMat, rr * 0.96, 0.016, 0, 0, f * W * 0.28, 'z', 32)
@@ -542,7 +544,7 @@ const MODELS = (function (T) {
     add(head, new T.SphereGeometry(0.06, 10, 8), M.amber, 11.9, 0.38, 0)
     return { secs }
   }
-  function updateCraneTele(d, ext) { if (!d) return; d.secs.forEach((g, i) => { g.position.x = -ext * (2 - i) / 3 }) }
+  function updateCraneTele(d, ext) { if (!d) return; const n = d.secs.length; d.secs.forEach((g, i) => { g.position.x = -ext * (n - 1 - i) / n }) }
   function craneHook(G) {
     Bx(G, M.yellow, -0.3, 0.3, -0.25, 0.45, -0.24, 0.24, 0.05)
     for (let k = 0; k < 4; k++) cyl(G, M.dark, 0.27, 0.05, 0, 0.1, -0.15 + k * 0.1, 'z', 20)
@@ -550,12 +552,26 @@ const MODELS = (function (T) {
     const hook = new T.TorusGeometry(0.2, 0.06, 10, 20, PI * 1.45); const m = add(G, hook, M.steel, 0, -0.62, 0); m.rotation.z = PI * 0.95
     plane(G, M.hazard, 0.6, 0.12, 0, 0.3, 0.245)
   }
+  const P0 = o => new T.MeshPhysicalMaterial(o)
   function loadModel(G, rec) {
     const sh = rec.shapes[0], [hx, hy, hz] = sh.dims
     if (rec.name.startsWith('鋼樑')) {
       const n = 4, w = hz * 2 / n
       for (let i = 0; i < n; i++) { const z = -hz + w * (i + 0.5); Bx(G, M.steel, -hx, hx, -hy, -hy + 0.03, z - w * 0.45, z + w * 0.45, 0.004); Bx(G, M.steel, -hx, hx, hy - 0.03, hy, z - w * 0.45, z + w * 0.45, 0.004); Bx(G, M.steel, -hx, hx, -hy, hy, z - 0.012, z + 0.012, 0.002) }
       for (const x of [-hx * 0.6, hx * 0.6]) Bx(G, M.black, x - 0.03, x + 0.03, -hy - 0.005, hy + 0.005, -hz - 0.005, hz + 0.005, 0.005)
+    } else if (rec.name.startsWith('變壓器')) {
+      // 電力變壓器：綠灰色油箱、兩側散熱片、頂部高壓套管
+      const body = P0({ color: 0x5f7f6a, roughness: 0.5, metalness: 0.2, clearcoat: 0.4 })
+      add(G, rbox(hx * 2, hy * 2, hz * 1.5, 0.05), body)
+      for (const s of [-1, 1]) for (let i = 0; i < 9; i++) Bx(G, body, -hx * 0.85 + i * hx * 0.21, -hx * 0.85 + i * hx * 0.21 + 0.05, -hy * 0.8, hy * 0.7, s * hz * 0.75, s * hz, 0.01)
+      for (let i = 0; i < 3; i++) { const x = (i - 1) * hx * 0.55; cyl(G, M.white, 0.12, 0.9, x, hy + 0.45, -hz * 0.2, 'y', 14, 0.18); for (let k = 0; k < 5; k++) cyl(G, M.white, 0.2, 0.05, x, hy + 0.15 + k * 0.15, -hz * 0.2, 'y', 14) }
+      cyl(G, M.dark, 0.35, hx * 1.2, 0, hy + 0.3, hz * 0.35, 'x', 18)
+      Bx(G, M.dark, -hx, hx, -hy, -hy + 0.12, -hz * 0.8, hz * 0.8, 0.01)
+    } else if (rec.name.startsWith('鋼箱梁')) {
+      const st = P0({ color: 0x5a6670, roughness: 0.45, metalness: 0.6 })
+      add(G, rbox(hx * 2, hy * 2, hz * 2, 0.02), st)
+      for (let i = 0; i <= 10; i++) { const x = -hx + i * hx / 5; for (const z of [-hz - 0.01, hz + 0.01]) Bx(G, M.dark, x - 0.03, x + 0.03, -hy, hy, z - 0.01, z + 0.01, 0.003) }
+      for (const z of [-hz * 0.5, hz * 0.5]) Bx(G, st, -hx, hx, hy, hy + 0.04, z - 0.02, z + 0.02, 0.005)
     } else {
       const mat = new T.MeshStandardMaterial({ map: tex.concrete, roughness: 0.9 })
       add(G, rbox(hx * 2, hy * 2, hz * 2, 0.03), mat)
@@ -565,12 +581,106 @@ const MODELS = (function (T) {
     for (const [x, z] of [[-ix, -hz * 0.7], [ix, -hz * 0.7], [-ix, hz * 0.7], [ix, hz * 0.7]]) { const t = add(G, new T.TorusGeometry(0.07, 0.018, 8, 16), M.steel, x, hy + 0.06, z); t.rotation.y = PI / 2 }
   }
 
-  const builders = { '下部行走體': undercarriage, '上部旋轉體': upper, '大臂': boom, '小臂': arm, '挖斗': bucket, '拖車頭': tractor, '板車': trailer, '爬梯': ramp, '吊車底盤': craneCarrier, '吊車上車': craneUpper, '吊臂基節': craneBoom, '吊臂伸縮節': craneTele, '吊鉤': craneHook }
+
+  // ---------- 200 噸級全地形吊車 AT-200（黃色車身、深灰大樑；尺寸對齊物理碰撞體） ----------
+  function heavyCarrier(G) {
+    const Y = M.yellow, D = M.dark
+    Bx(G, D, -7.2, 8.4, 0.62, 1.32, -1.1, 1.1, 0.05)                 // 大樑
+    Bx(G, Y, -7.25, 6.9, 1.28, 1.62, -1.45, 1.45, 0.05)              // 甲板
+    Bx(G, M.black, -7.25, 6.9, 1.16, 1.3, -1.43, 1.43, 0.02)
+    for (const z of [-1.452, 1.452]) { plane(G, M.black, 13.9, 0.05, -0.2, 1.55, z, z > 0 ? 0 : PI); plane(G, M.label200, 2.6, 0.5, -6.0, 1.42, z * 1.0005, z > 0 ? 0 : PI) }
+    // 側邊工具箱、爬梯
+    for (const z of [-1.0, 1.0]) for (const [x0, x1] of [[-2.6, -1.4], [5.2, 6.0]]) Bx(G, Y, x0, x1, 0.8, 1.26, z * 1.42 - 0.03, z * 1.42 + 0.03, 0.01)
+    for (const z of [-1.48, 1.48]) { for (const x of [-0.9, -0.5]) Bx(G, M.ladder, x - 0.02, x + 0.02, 0.62, 2.4, z - 0.02, z + 0.02, 0.005); for (let y = 0.8; y < 2.4; y += 0.3) Bx(G, M.ladder, -0.9, -0.5, y - 0.015, y + 0.015, z - 0.02, z + 0.02, 0.004) }
+    // 前方駕駛室（偏左、大擋風玻璃）＋右側引擎罩
+    const cab = new T.Shape(); cab.moveTo(6.9, 1.3); cab.lineTo(8.55, 1.3); cab.lineTo(8.6, 2.2); cab.lineTo(8.4, 3.3); cab.lineTo(7.05, 3.35); cab.lineTo(6.9, 3.2); cab.closePath()
+    ext(G, Y, cab, 0.15, 1.42, 0.07)
+    ext(G, D, poly([[6.9, 1.3], [8.6, 1.3], [8.62, 2.0], [6.9, 2.0]]), -1.45, 1.45, 0.05)
+    { const wg = new T.Group(); wg.position.set(8.52, 2.75, 0.78); wg.rotation.z = 0.2; G.add(wg); const g = add(wg, new T.PlaneGeometry(1.15, 0.95), M.glass, 0.03, 0, 0, false); g.rotation.y = PI / 2 }
+    { const g = add(G, new T.PlaneGeometry(1.1, 0.85), M.glass, 7.7, 2.7, 1.425, false); plane(G, M.black, 0.03, 0.8, 7.1, 1.75, 1.43) }
+    Bx(G, Y, 6.9, 8.5, 1.3, 2.35, -1.42, -0.05, 0.06); plane(G, M.grille, 1.0, 0.5, 7.7, 1.9, -1.425, PI)
+    Bx(G, D, 8.45, 8.85, 0.62, 1.2, -1.42, 1.42, 0.05)
+    for (const z of [-1.1, 1.1]) Bx(G, M.headlight, 8.82, 8.86, 1.0, 1.14, z - 0.2, z + 0.2, 0.01)
+    add(G, new T.SphereGeometry(0.1, 12, 8), M.amber, 7.3, 3.42, 1.1)
+    // 擋泥板：前兩軸、後四軸
+    for (const z of [-1.1, 1.1]) { Bx(G, Y, 3.7, 6.9, 1.36, 1.42, z - 0.35, z + 0.35, 0.02); Bx(G, Y, -5.4, 1.9, 1.36, 1.42, z - 0.35, z + 0.35, 0.02) }
+    // 支撐腳箱（固定）
+    for (const x of [2.75, -5.95]) { Bx(G, Y, x - 0.42, x + 0.42, 0.78, 1.26, -1.45, 1.45, 0.03); for (const z of [-1.46, 1.46]) plane(G, M.hazard, 0.8, 0.12, x, 1.1, z, z > 0 ? 0 : PI) }
+    // 支撐腳：伸縮橫樑＋油壓腳＋墊板＋枕木（會動）
+    const outr = []
+    for (const [x, zs] of [[2.75, 1], [2.75, -1], [-5.95, 1], [-5.95, -1]]) {
+      const beam = new T.Group(); G.add(beam)
+      Bx(beam, Y, x - 0.33, x + 0.33, 0.84, 1.16, -zs * 3.2, 0, 0.03)
+      plane(beam, M.hazard, 0.6, 0.14, x, 1.0, zs * 0.005, zs > 0 ? 0 : PI)
+      const jack = new T.Group(); beam.add(jack)
+      cyl(beam, Y, 0.22, 0.7, x, 0.72, 0, 'y', 20)
+      cyl(jack, M.chrome, 0.14, 0.75, x, 0.3, 0, 'y', 18)
+      cyl(jack, D, 0.48, 0.07, x, -0.06, 0, 'y', 28)
+      const wood = Bx(G, M.wood, x - 0.8, x + 0.8, 0.0, 0.04, zs * 4.35 - 0.8, zs * 4.35 + 0.8, 0.005)
+      outr.push({ beam, jack, zs, wood })
+    }
+    for (const z of [-1.2, 1.2]) Bx(G, M.tail, -7.29, -7.25, 0.95, 1.1, z - 0.15, z + 0.15, 0.01)
+    plane(G, M.hazard, 2.6, 0.16, -7.26, 0.82, 0, -PI / 2)
+    cyl(G, D, 1.35, 0.14, -1.6, 1.68, 0, 'y', 48)
+    return { outr, beamIn: 1.35, beamOut: 3.0, jackDrop: 0.6 }
+  }
+  function heavyUpper(G) {
+    const Y = M.yellow, D = M.dark
+    cyl(G, D, 1.3, 0.1, 0, 0.05, 0, 'y', 48)
+    Bx(G, Y, -3.9, 1.6, 0.1, 0.5, -1.45, 1.45, 0.04)
+    // 引擎室、主捲揚機與副捲揚機
+    Bx(G, Y, -3.9, -1.0, 0.5, 1.6, -1.45, -0.2, 0.06); plane(G, M.vent, 1.6, 0.6, -2.4, 1.05, -1.453, PI)
+    for (const [x, y] of [[-2.6, 1.45], [-1.6, 1.25]]) { const drum = new T.Group(); drum.position.set(x, y, 0.55); G.add(drum); cyl(drum, D, 0.4, 1.1, 0, 0, 0, 'z', 24); cyl(drum, M.steel, 0.52, 0.05, 0, 0, 0.55, 'z', 24); cyl(drum, M.steel, 0.52, 0.05, 0, 0, -0.55, 'z', 24); for (let k = 0; k < 16; k++) cyl(drum, M.steel, 0.415, 0.06, 0, 0, -0.47 + k * 0.063, 'z', 18) }
+    // 配重托架（固定）＋配重塊（12 t 一塊，最多 6 塊，依實際配重顯示）
+    Bx(G, D, -5.55, -3.65, 0.2, 0.34, -1.45, 1.45, 0.03)
+    const cw = []
+    for (let k = 0; k < 6; k++) { const g = new T.Group(); G.add(g); const y0 = 0.34 + k * 0.22; Bx(g, Y, -5.5, -3.7, y0, y0 + 0.21, -1.42, 1.42, 0.04); plane(g, M.black, 2.8, 0.04, -5.505, y0 + 0.105, 0, -PI / 2); if (k === 0) plane(g, M.hazard, 2.6, 0.12, -5.51, y0 + 0.1, 0, -PI / 2); cw.push(g) }
+    // 操作室（右前）
+    const cs = poly([[-0.4, 0.5], [1.55, 0.5], [1.6, 1.25], [1.32, 2.25], [-0.4, 2.25]])
+    ext(G, M.glass, cs, 0.4, 1.4, 0.0)
+    ext(G, Y, poly([[-0.4, 0.5], [1.55, 0.5], [1.58, 1.0], [-0.4, 1.0]]), 0.38, 1.42, 0.03)
+    ext(G, Y, poly([[-0.45, 2.18], [1.35, 2.18], [1.3, 2.3], [-0.45, 2.3]]), 0.38, 1.42, 0.02)
+    for (const z of [0.41, 1.39]) for (const [x0, y0, x1, y1] of [[1.58, 1.0, 1.32, 2.2], [-0.38, 1.0, -0.38, 2.2], [0.6, 1.0, 0.6, 2.2]]) { const d = Math.hypot(x1 - x0, y1 - y0), m = add(G, rbox(0.07, d, 0.07, 0.01), D, (x0 + x1) / 2, (y0 + y1) / 2, z); m.rotation.z = Math.atan2(-(x1 - x0), y1 - y0) }
+    add(G, new T.SphereGeometry(0.1, 12, 8), M.amber, -0.2, 2.4, 1.1)
+    // 吊臂座耳板（銷軸在 -1.4, 1.9）＋變幅油缸下座（1.6, 0.45）
+    for (const z of [-0.72, 0.72]) { ext(G, Y, poly([[-2.4, 0.5], [2.0, 0.5], [-0.8, 2.3], [-2.2, 2.3]]), z - 0.08, z + 0.08, 0.015); cyl(G, M.steel, 0.22, 0.2, -1.4, 1.9, z * 1.06, 'z', 18); cyl(G, M.steel, 0.17, 0.18, 1.6, 0.45, z * 1.06, 'z', 16) }
+    for (const x of [-0.4, 0.6, 1.5]) Bx(G, M.ladder, x - 0.02, x + 0.02, 0.5, 1.45, 1.5, 1.54, 0.005)
+    Bx(G, M.ladder, -0.4, 1.5, 1.42, 1.46, 1.5, 1.54, 0.005)
+    return { cw }
+  }
+  function heavyBoom(G) {
+    boomSection(G, 13.9, 1.24, 1.2, -0.5, M.yellow)
+    cyl(G, M.steel, 0.26, 1.5, 0, 0, 0, 'z', 20)
+    for (const z of [-0.5, 0.5]) ext(G, M.yellow, poly([[5.6, -0.6], [6.9, -0.6], [6.5, -1.0], [5.95, -1.0]]), z - 0.06, z + 0.06, 0.01)
+    cyl(G, M.steel, 0.12, 1.2, 6.2, -0.75, 0, 'z', 14)
+    plane(G, M.label200, 3.0, 0.62, 7.5, 0.0, 0.601); plane(G, M.label200, 3.0, 0.62, 7.5, 0.0, -0.601, PI)
+    for (const z of [-0.61, 0.61]) plane(G, M.hazard, 1.4, 0.12, 12.6, -0.48, z, z > 0 ? 0 : PI)
+  }
+  function heavyTele(G) {
+    const secs = []
+    for (let k = 1; k <= 5; k++) { const g = new T.Group(); G.add(g); boomSection(g, 12.6, 1.24 - k * 0.13, 1.2 - k * 0.13, 1.0, M.yellow); secs.push(g) }
+    const head = new T.Group(); G.add(head)
+    Bx(head, M.yellow, 13.2, 14.3, -0.42, 0.42, -0.38, 0.38, 0.05)
+    for (let k = 0; k < 8; k++) cyl(head, M.dark, 0.42, 0.06, 13.85, 0.05, -0.3 + k * 0.086, 'z', 26)
+    add(head, new T.SphereGeometry(0.08, 10, 8), M.amber, 14.2, 0.5, 0)
+    return { secs }
+  }
+  function heavyHook(G) {
+    Bx(G, M.yellow, -0.46, 0.46, -0.45, 0.62, -0.36, 0.36, 0.06)
+    for (let k = 0; k < 7; k++) cyl(G, M.dark, 0.4, 0.06, 0, 0.18, -0.27 + k * 0.09, 'z', 22)
+    plane(G, M.hazard, 0.88, 0.16, 0, 0.45, 0.365)
+    cyl(G, M.steel, 0.13, 0.35, 0, -0.6, 0, 'y', 14)
+    const hook = new T.TorusGeometry(0.32, 0.1, 10, 22, PI * 1.45); const m = add(G, hook, M.steel, 0, -1.02, 0); m.rotation.z = PI * 0.95
+  }
+
+  const builders = { '下部行走體': undercarriage, '上部旋轉體': upper, '大臂': boom, '小臂': arm, '挖斗': bucket, '拖車頭': tractor, '板車': trailer, '爬梯': ramp, '吊車底盤': craneCarrier, '吊車上車': craneUpper, '吊臂基節': craneBoom, '吊臂伸縮節': craneTele, '吊鉤': craneHook,
+    '重吊底盤': heavyCarrier, '重吊上車': heavyUpper, '重吊基節': heavyBoom, '重吊伸縮節': heavyTele, '重吊吊鉤': heavyHook }
   return {
     init(renderer, scene) { textures(); materials(); return environment(renderer, scene) },
     build(rec, sim) { const g = new T.Group(); if (rec.vehicle === 'load') { loadModel(g, rec); return { g } } const f = builders[rec.name]; if (!f) return null; const r = f(g, 2.39); return { g, data: r } },
     updateCraneTele,
-    updateOutriggers(d, beam, jack) { if (!d) return; for (const o of d.outr) { o.beam.position.z = o.zs * (1.3 + 2.3 * beam); o.jack.position.y = (1 - jack) * 0.5 - 0.06 * jack; o.wood.visible = jack > 0.6 } },
+    updateOutriggers(d, beam, jack) { if (!d) return; const bi = d.beamIn ?? 1.3, bo = d.beamOut ?? 2.3, jd = d.jackDrop ?? 0.5; for (const o of d.outr) { o.beam.position.z = o.zs * (bi + bo * beam); o.jack.position.y = (1 - jack) * jd - 0.06 * jack; o.wood.visible = jack > 0.6 } },
+    updateCounterweight(d, cw, step = 12000) { if (!d || !d.cw) return; const n = Math.round(cw / step); d.cw.forEach((g, i) => { g.visible = i < n }) },
     wheel, cylinder, updateTracks, tex, M,
     groundMaterial(surf, color) {
       const map = { asphalt: tex.asphalt, concrete: tex.concrete, gravel: tex.gravel, dirt: tex.dirt, steel: tex.steelPlate }[surf]

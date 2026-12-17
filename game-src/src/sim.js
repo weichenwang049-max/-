@@ -54,6 +54,27 @@ export const SPEC = {
       { name: '預力梁 12 t', x: -8.5, z: 0, hx: 0.4, hy: 0.4, hz: 4.0, mass: 12300, color: 0xb0aca2, sling: 5.0 },
     ],
   },
+  // 200 噸級全地形吊車（6 軸 12×6、典型規格，非特定品牌）：主臂 13.8–72.2 m（六節伸縮），配重 0–72 t，支撐腳 8.7 m × 8.7 m
+  heavy: {
+    carrierMass: 46000, upperMass: 21000, boomMass: 9500, teleMass: 13500, hookMass: 4000,
+    // 支撐腳（底盤座標 x）；橫樑 z = 收起 1.35 m＋伸出 3.0 m；油壓腳行程 0.6 m
+    pads: [[2.75, 4.35], [2.75, -4.35], [-5.95, 4.35], [-5.95, -4.35]], padK: 1.2e7, padC: 1.5e5, padTK: 6e6, padTC: 1.2e5,
+    padY: 1.05, beamIn: 1.35, beamOut: 3.0, jackBase: 0.55, jackStroke: 0.6, padOff: 5000,
+    slew: -1.6, slewY: 1.75, boomPivot: { x: -1.4, y: 1.9, z: 0 }, tip: { x: 13.8, y: 0.05, z: 0 },
+    luffBase: { x: 1.6, y: 0.45, z: 0 }, luffRod: { x: 6.2, y: -0.75, z: 0 }, luffBore: 0.5, luffRodD: 0.36, reliefPa: 32e6, luffSpeed: 0.045, luffMax: 1.43, luffGain: 0.1,
+    teleMax: 58.4, teleSpeed: 0.5, teleForce: 2.4e6, teleCom: 7.5, teleCtlCap: 1,
+    swingSpeed: 0.15, swingTorque: 900e3, swingBrake: 1.6e6,
+    drive: { tractiveMax: 300e3, enginePowerW: 450e3, steerMax: 0.5, vMax: 13 },
+    parts: 16, ropeEA: 3.2e7, lineMax: 135e3, hoistSpeed: 0.2, twoBlock: 1.6, ropeMax: 85, hookTop: 0.65, hookBot: -0.62, loadDamp: 0.25,
+    // 配重：12 t 一塊、最多 6 塊；上車座標的重心位置；行駛時最多 24 t（軸重）
+    cwMax: 72000, cwStep: 12000, cwRate: 4000, cwCom: { x: -4.6, y: 0.9, z: 0 }, cwDriveMax: 24000,
+    // 額定吊重表（滿配重 72 t、支撐腳全伸；作業半徑 m, 噸）；實際額定再與穩定度（傾翻力矩 85%）取小
+    chart: [[3, 200], [3.5, 180], [4, 165], [5, 140], [6, 120], [7, 105], [8, 92], [9, 82], [10, 74], [12, 61], [14, 51], [16, 43], [18, 37], [20, 32], [22, 28], [24, 24.5], [28, 19], [32, 15], [36, 12], [40, 9.6], [44, 7.8], [48, 6.3], [52, 5.1], [56, 4.1], [60, 3.3], [64, 2.6], [68, 2.0], [72, 1.5]],
+    loads: [
+      { name: '變壓器 85 t', x: 0, z: 7.6, hx: 1.6, hy: 1.4, hz: 1.2, mass: 85000, color: 0x5f7f6a, sling: 4.5, surf: 'steel' },
+      { name: '鋼箱梁 40 t', x: -9.5, z: 9.0, hx: 6.0, hy: 0.6, hz: 1.0, mass: 40000, color: 0x5a6670, sling: 7.0, surf: 'steel' },
+    ],
+  },
 }
 
 const V = (x = 0, y = 0, z = 0) => ({ x, y, z })
@@ -81,7 +102,7 @@ const qaxis = (ax, ang) => { const s = Math.sin(ang / 2); return { x: ax.x * s, 
 const QI = { x: 0, y: 0, z: 0, w: 1 }
 export const math = { V, add, sub, scl, dot, cross, len, norm, qrot, qmul, qaxis, qconj, clamp }
 
-const G_GROUND = 1, G_EXC = 2, G_TRUCK = 4, G_CRANE = 8, G_LOAD = 16, G_SOIL = 32
+const G_GROUND = 1, G_EXC = 2, G_TRUCK = 4, G_CRANE = 8, G_LOAD = 16, G_SOIL = 32, G_HEAVY = 64
 const groups = (member, filter) => (member << 16) | filter
 
 export function createSim(RAPIER, opts = {}) {
@@ -159,7 +180,7 @@ export function createSim(RAPIER, opts = {}) {
   const exc = { parts: {}, joints: {}, cyl: {}, tracks: [], start: opts.excStart || V(-9, 0, 0), yaw: opts.excYaw || 0 }
   {
     const p0 = exc.start, q0 = qaxis(V(0, 1, 0), exc.yaw)
-    const eG = groups(G_EXC, G_GROUND | G_TRUCK | G_CRANE | G_LOAD | G_SOIL), eGa = groups(G_EXC, G_GROUND | G_TRUCK | G_CRANE | G_LOAD), m = E.mass
+    const eG = groups(G_EXC, G_GROUND | G_TRUCK | G_CRANE | G_HEAVY | G_LOAD | G_SOIL), eGa = groups(G_EXC, G_GROUND | G_TRUCK | G_CRANE | G_HEAVY | G_LOAD), m = E.mass
     const at = p => add(p0, qrot(q0, p))
     const U = makeBody({ name: '下部行走體', vehicle: 'exc', pos: at(V(0, 0.004, 0)), rot: q0, mass: m.under, com: V(0, 0.5, 0), inertia: boxInertia(m.under, 2.23, 0.5, 1.5) })
     for (const z of [-1, 1]) {
@@ -222,7 +243,7 @@ export function createSim(RAPIER, opts = {}) {
   let tire
   const truck = { wheels: [], chains: [], steer: 0, throttle: 0, brake: 0, park: true, reverse: false, speed: 0, rpm: 700, airBleed: 0 }
   {
-    const T = S.truck, tG = groups(G_TRUCK, G_GROUND | G_EXC | G_CRANE | G_LOAD | G_SOIL)
+    const T = S.truck, tG = groups(G_TRUCK, G_GROUND | G_EXC | G_CRANE | G_HEAVY | G_LOAD | G_SOIL)
     const trailerX = opts.trailerX ?? 0
     const Tr = makeBody({ name: '板車', vehicle: 'truck', pos: V(trailerX, 0, 0), mass: T.trailerMass, com: V(5.6, 0.85, 0), inertia: boxInertia(T.trailerMass, 6.5, 0.45, 1.4) })
     addBox(Tr, 4.25, 0.1, 1.5, V(4.25, 0.9, 0), { surf: 'deck', group: tG, color: S.surfaces.deck.color })
@@ -247,7 +268,8 @@ export function createSim(RAPIER, opts = {}) {
       const q = qaxis(V(0, 0, 1), rampAng)
       const hinge = V(trailerX, 1.0, z)
       const R = makeBody({ name: '爬梯', vehicle: 'truck', pos: hinge, rot: q, mass: T.rampMass, com: V(-1.65, -0.06, 0), inertia: boxInertia(T.rampMass, 1.65, 0.06, 0.38) })
-      { const prof = [[0, 0], [-3.3, 0], [-3.3, -0.025], [0, -0.13]], arr = []
+      // 前端（爬梯腳）削成 6 mm 薄唇＋斜面，像真的爬梯一樣；原本 25 mm 直角端面倒車拖到鋼板邊（也是 25 mm）會整片卡死、一步內轉速爆到 12 rad/s
+      { const prof = [[0, 0], [-3.3, 0], [-3.3, -0.006], [-3.0, -0.0345], [0, -0.13]], arr = []
         for (const [x, y] of prof) arr.push(x, y, -0.38, x, y, 0.38)
         const c = world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(arr)).setDensity(0).setCollisionGroups(tG).setFriction(S.surfaces.ramp.mu), R.body)
         surfOf.set(c.handle, 'ramp'); R.shapes.push({ type: 'hullz', pts: prof, z0: 0, hz: 0.38, color: 0x4a4f52 }) }
@@ -271,63 +293,98 @@ export function createSim(RAPIER, opts = {}) {
     truck.wheels.forEach((w, i) => { w.tol = 0.75 + 0.5 * ((Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1 + 1) % 1 })
   }
 
-  // ---------------- 50 噸級汽車吊車（支撐腳全伸、停放作業） ----------------
-  const crane = { loads: [], slings: [], lmiOn: true, warn: [], pads: [], L0: 4, T: 0, teleExt: 0, luffAng: 0, swingAng: 0, attached: null, stall: false }
-  {
-    const C = S.crane, cG = groups(G_CRANE, G_GROUND | G_EXC | G_TRUCK | G_LOAD | G_SOIL)
-    const base = opts.craneAt || V(6, 0, -14), yaw = opts.craneYaw || 0, q0 = qaxis(V(0, 1, 0), yaw)
+  // ---------------- 吊車（50 噸級 TC-50 與 200 噸級 AT-200 共用同一套建構與物理） ----------------
+  const input = { travel: 0, turn: 0, swing: 0, boom: 0, arm: 0, bucket: 0, throttle: 0, brake: 0, steer: 0, park: true, reverse: false, crane: { swing: 0, luff: 0, tele: 0, hoist: 0 }, craneDrive: { throttle: 0, brake: 0, steer: 0, park: true, reverse: false },
+    heavy: { swing: 0, luff: 0, tele: 0, hoist: 0 }, heavyDrive: { throttle: 0, brake: 0, steer: 0, park: true, reverse: false } }
+  const loads = [] // 兩台吊車共用的吊物清單
+  const lG = groups(G_LOAD, G_GROUND | G_EXC | G_TRUCK | G_LOAD | G_CRANE | G_HEAVY | G_SOIL)
+  const mkLoad = (name, p, hx, hy, hz, mass, color, slingL, surf = 'concrete') => {
+    const r = makeBody({ name, vehicle: 'load', pos: V(p.x, (p.y ?? 0) + hy + 0.003, p.z), rot: qaxis(V(0, 1, 0), p.yaw || 0), mass, com: V(), inertia: boxInertia(mass, hx, hy, hz) })
+    addBox(r, hx, hy, hz, V(), { surf, group: lG, color })
+    r.body.setAngularDamping(0.8)
+    const ix = Math.min(hx * 0.8, hx - 0.15)
+    loads.push({ rec: r, name, mass, dims: [hx, hy, hz], points: [[-ix, hy, -hz * 0.7], [ix, hy, -hz * 0.7], [-ix, hy, hz * 0.7], [ix, hy, hz * 0.7]].map(a => V(...a)), slingL })
+    return r
+  }
+  // C：規格；o：{ vehicle, names, group, base, yaw, stowed, luff0, axles, tire, ci, di }
+  function buildCrane(C, o) {
+    const cr = { C, vehicle: o.vehicle, ci: o.ci, di: o.di, loads, slings: [], lmiOn: true, warn: [], pads: [], L0: 4, T: 0, teleExt: 0, luffAng: 0, swingAng: 0, attached: null, stall: false, cw: 0, cwTarget: 0 }
+    const N = o.names, cG = o.group, q0 = qaxis(V(0, 1, 0), o.yaw || 0), base = o.base
     const at = p => add(base, qrot(q0, p))
-    const Cr = makeBody({ name: '吊車底盤', vehicle: 'crane', pos: at(V(0, 0, 0)), rot: q0, mass: C.carrierMass, com: V(0.4, 1.15, 0), inertia: boxInertia(C.carrierMass, 6, 0.8, 1.3) })
-    addBox(Cr, 6.2, 0.42, 1.25, V(0, 1.08, 0), { group: cG, color: 0x2b2d2f })
-    addBox(Cr, 0.8, 0.85, 1.25, V(5.5, 2.35, 0), { group: cG, color: 0xf2a900 })
-    crane.beamCols = C.pads.map(([x, z]) => ({ x, zs: Math.sign(z), c: addBox(Cr, 0.3, 0.12, Math.abs(z) / 2, V(x, 0.95, z / 2), { group: cG, color: 0xf2a900 }) }))
-    crane.pads = C.pads.map(([x, z]) => ({ x, z, zs: Math.sign(z), o: V(x, 1.0, z), fn: 0, d: { x: 0, y: 0 }, hit: false }))
-    crane.beam = opts.craneStowed ? 0 : 1; crane.jack = opts.craneStowed ? 0 : 1; crane.outrig = opts.craneStowed ? 'stowed' : 'set'
-    // 行駛：8 顆輪胎（前兩軸轉向、後兩軸驅動），沿用拖車的輪胎模型
-    crane.drv = { wheels: [], chassis: Cr, steer: 0, speed: 0, rpm: 700, park: true, brake: 0, reverse: false, airBleed: 0 }
-    const ct = { R: 0.56, w: 0.38, pNom: 900e3, ktNom: 1.6e6, kWall: 4e4, sec: 0.26, I: 30 }
-    // 五軸全地形吊車：前三軸轉向、後兩軸驅動（每輪彈簧依 10 輪分攤，車高與四軸時相同）
-    for (const [ax, x, sk, dr] of [['吊車一軸', 3.9, 1, false], ['吊車二軸', 2.45, 0.78, false], ['吊車三軸', 1.0, 0.55, false], ['吊車四軸', -1.9, 0, true], ['吊車五軸', -3.35, 0, true]]) for (const z of [-1.0, 1.0])
-      crane.drv.wheels.push(tire({ body: Cr, axle: ax, mount: V(x, 1.0, z), ...ct, ks: 0.88e6, ksBump: 6.4e6, travel: 0.1, c: 3.6e4, steer: sk > 0, steerK: sk, drive: dr, brakeMax: 22e3, L0: 0.40 }))
-    for (const w of crane.drv.wheels) w.p = w.pNom
-    const sl = C.slew
-    const Up = makeBody({ name: '吊車上車', vehicle: 'crane', pos: at(V(sl, 1.6, 0)), rot: q0, mass: C.upperMass, com: V(-1.7, 0.7, 0), inertia: boxInertia(C.upperMass, 2.4, 0.8, 1.3) })
-    addBox(Up, 2.0, 0.5, 1.2, V(-1.2, 0.55, 0), { group: cG, color: 0xf2a900 })
-    addBox(Up, 0.6, 0.6, 1.2, V(-3.2, 0.7, 0), { group: cG, color: 0x2b2d2f })
-    const pivot = C.boomPivot, l0 = opts.luff0 ?? 0.6
-    const qB = qmul(q0, qaxis(V(0, 0, 1), l0)), pW = add(at(V(sl, 1.6, 0)), qrot(q0, pivot))
-    const Bm = makeBody({ name: '吊臂基節', vehicle: 'crane', pos: pW, rot: qB, mass: C.boomMass, com: V(5.4, 0, 0), inertia: boxInertia(C.boomMass, 5.6, 0.4, 0.45) })
-    addBox(Bm, 5.6, 0.42, 0.45, V(5.6, 0, 0), { group: cG, color: 0xf2a900 })
-    const Tl = makeBody({ name: '吊臂伸縮節', vehicle: 'crane', pos: pW, rot: qB, mass: C.teleMass, com: V(7.5, 0, 0), inertia: boxInertia(C.teleMass, 4.5, 0.3, 0.32) })
-    addBox(Tl, 4.6, 0.3, 0.32, V(7.2, 0, 0), { group: cG, color: 0xf2a900 })
-    addBox(Tl, 0.35, 0.4, 0.3, V(11.6, 0, 0), { group: cG, color: 0x2b2d2f })
+    const padY = C.padY ?? 1.0, bIn = C.beamIn ?? 1.3, bOut = C.beamOut ?? 2.3
+    const Cr = makeBody({ name: N.Cr, vehicle: o.vehicle, pos: at(V(0, 0, 0)), rot: q0, mass: C.carrierMass, com: o.carCom, inertia: boxInertia(C.carrierMass, ...o.carI) })
+    for (const [hx, hy, hz, off] of o.carBoxes) addBox(Cr, hx, hy, hz, off, { group: cG, color: o.color })
+    cr.beamCols = C.pads.map(([x, z]) => ({ x, zs: Math.sign(z), c: addBox(Cr, 0.3, 0.12, Math.abs(z) / 2, V(x, padY - 0.05, z / 2), { group: cG, color: o.color }) }))
+    cr.pads = C.pads.map(([x, z]) => ({ x, z, zs: Math.sign(z), o: V(x, padY, z), fn: 0, d: { x: 0, y: 0 }, hit: false }))
+    cr.beam = o.stowed ? 0 : 1; cr.jack = o.stowed ? 0 : 1; cr.outrig = o.stowed ? 'stowed' : 'set'
+    cr.drv = { wheels: [], chassis: Cr, steer: 0, speed: 0, rpm: 700, park: true, brake: 0, reverse: false, airBleed: 0 }
+    for (const [ax, x, sk, dr] of o.axles) for (const z of [-o.track, o.track])
+      cr.drv.wheels.push(tire({ body: Cr, axle: ax, mount: V(x, o.mountY, z), ...o.tire, steer: sk > 0, steerK: sk, drive: dr }))
+    for (const w of cr.drv.wheels) w.p = w.pNom
+    const sl = C.slew, sy = C.slewY ?? 1.6
+    const Up = makeBody({ name: N.Up, vehicle: o.vehicle, pos: at(V(sl, sy, 0)), rot: q0, mass: C.upperMass, com: o.upCom, inertia: boxInertia(C.upperMass, ...o.upI) })
+    for (const [hx, hy, hz, off, col] of o.upBoxes) addBox(Up, hx, hy, hz, off, { group: cG, color: col ?? o.color })
+    cr.upBase = { m: C.upperMass, com: o.upCom, I: boxInertia(C.upperMass, ...o.upI) }
+    const pivot = C.boomPivot, l0 = o.luff0 ?? 0.6
+    const qB = qmul(q0, qaxis(V(0, 0, 1), l0)), pW = add(at(V(sl, sy, 0)), qrot(q0, pivot))
+    const Bm = makeBody({ name: N.Bm, vehicle: o.vehicle, pos: pW, rot: qB, mass: C.boomMass, com: o.bmCom, inertia: boxInertia(C.boomMass, ...o.bmI) })
+    for (const [hx, hy, hz, off] of o.bmBoxes) addBox(Bm, hx, hy, hz, off, { group: cG, color: o.color })
+    const Tl = makeBody({ name: N.Tl, vehicle: o.vehicle, pos: pW, rot: qB, mass: C.teleMass, com: o.tlCom, inertia: boxInertia(C.teleMass, ...o.tlI) })
+    for (const [hx, hy, hz, off, col] of o.tlBoxes) addBox(Tl, hx, hy, hz, off, { group: cG, color: col ?? o.color })
+    cr.tlBase = { m: C.teleMass, com: o.tlCom, I: boxInertia(C.teleMass, ...o.tlI) }; cr.tlComExt = 0
     const tip0 = add(pW, qrot(qB, C.tip))
     const hG = groups(G_LOAD, G_GROUND | G_EXC | G_TRUCK | G_LOAD | G_SOIL)
-    const Hk = makeBody({ name: '吊鉤', vehicle: 'crane', pos: add(tip0, V(0, -4.2, 0)), mass: C.hookMass, com: V(0, -0.1, 0), inertia: boxInertia(C.hookMass, 0.3, 0.45, 0.25) })
-    addBox(Hk, 0.28, 0.4, 0.22, V(0, 0, 0), { group: hG, color: 0xd8a000 })
-    Hk.body.setLinearDamping(0.12); Hk.body.setAngularDamping(1.0) // 空氣阻力與鋼索內摩擦
-    crane.L0 = 4.2 - 0.45
-    // 關節：迴轉（無限位）、變幅（-2°～80°）、伸縮（0～27 m）
-    crane.jSwing = world.createImpulseJoint(RAPIER.JointData.revolute(V(sl, 1.6, 0), V(0, 0, 0), V(0, 1, 0)), Cr.body, Up.body, true); crane.jSwing.setContactsEnabled(false)
-    crane.jLuff = world.createImpulseJoint(RAPIER.JointData.revolute(pivot, V(0, 0, 0), V(0, 0, 1)), Up.body, Bm.body, true); crane.jLuff.setLimits(-0.03, 1.40); crane.jLuff.setContactsEnabled(false)
-    crane.jTele = world.createImpulseJoint(RAPIER.JointData.prismatic(V(0, 0, 0), V(0, 0, 0), V(1, 0, 0)), Bm.body, Tl.body, true); crane.jTele.setLimits(0, C.teleMax); crane.jTele.setContactsEnabled(false)
-    crane.parts = { Cr, Up, Bm, Tl, Hk }
-    crane.luff = { tau: 0, force: 0, p: 0 }; crane.swing = { tau: 0 }; crane.tele = { f: 0 }
-    // 吊物：混凝土塊、鋼樑、預力梁（吊點在頂面四角）
-    const lG = groups(G_LOAD, G_GROUND | G_EXC | G_TRUCK | G_LOAD | G_CRANE | G_SOIL)
-    const mkLoad = crane.mkLoad = (name, p, hx, hy, hz, mass, color, slingL, surf = 'concrete') => {
-      const r = makeBody({ name, vehicle: 'load', pos: V(p.x, (p.y ?? 0) + hy + 0.003, p.z), rot: qaxis(V(0, 1, 0), p.yaw || 0), mass, com: V(), inertia: boxInertia(mass, hx, hy, hz) })
-      const c = addBox(r, hx, hy, hz, V(), { surf, group: lG, color })
-      r.body.setAngularDamping(0.8)
-      const ix = Math.min(hx * 0.8, hx - 0.15)
-      crane.loads.push({ rec: r, name, mass, dims: [hx, hy, hz], points: [[-ix, hy, -hz * 0.7], [ix, hy, -hz * 0.7], [-ix, hy, hz * 0.7], [ix, hy, hz * 0.7]].map(a => V(...a)), slingL })
-      return r
-    }
-    const sw = at(V(sl, 0, 0))
-    for (const L of opts.craneLoads || C.loads) mkLoad(L.name, L.abs ? V(L.x, 0, L.z) : add(sw, qrot(q0, V(L.x, 0, L.z))), L.hx, L.hy, L.hz, L.mass, L.color, L.sling)
-    // 挖土機也可以吊（吊點在履帶架四角）
-    crane.loads.push({ rec: exc.parts.U, name: '挖土機', mass: E.mass.under + E.mass.upper + E.mass.boom + E.mass.arm + E.mass.bucket, points: [V(-1.9, 0.75, -1.2), V(1.9, 0.75, -1.2), V(-1.9, 0.75, 1.2), V(1.9, 0.75, 1.2)], slingL: 7.5 })
+    const hkTop = C.hookTop ?? 0.45, drop = o.hookDrop ?? 4.2
+    const Hk = makeBody({ name: N.Hk, vehicle: o.vehicle, pos: add(tip0, V(0, -drop, 0)), mass: C.hookMass, com: V(0, -0.1, 0), inertia: boxInertia(C.hookMass, ...o.hkI) })
+    addBox(Hk, ...o.hkBox, V(0, 0, 0), { group: hG, color: 0xd8a000 })
+    Hk.body.setLinearDamping(o.hookDamp ?? 0.12); Hk.body.setAngularDamping(1.0) // 空氣阻力與鋼索內摩擦（大吊鉤組鋼索股數多，阻尼較大）
+    cr.L0 = drop - hkTop
+    // 關節：迴轉（無限位）、變幅（-2°～上限）、伸縮（0～teleMax）
+    cr.jSwing = world.createImpulseJoint(RAPIER.JointData.revolute(V(sl, sy, 0), V(0, 0, 0), V(0, 1, 0)), Cr.body, Up.body, true); cr.jSwing.setContactsEnabled(false)
+    cr.jLuff = world.createImpulseJoint(RAPIER.JointData.revolute(pivot, V(0, 0, 0), V(0, 0, 1)), Up.body, Bm.body, true); cr.jLuff.setLimits(-0.03, C.luffMax ?? 1.40); cr.jLuff.setContactsEnabled(false)
+    cr.jTele = world.createImpulseJoint(RAPIER.JointData.prismatic(V(0, 0, 0), V(0, 0, 0), V(1, 0, 0)), Bm.body, Tl.body, true); cr.jTele.setLimits(0, C.teleMax); cr.jTele.setContactsEnabled(false)
+    cr.parts = { Cr, Up, Bm, Tl, Hk }
+    cr.luff = { tau: 0, force: 0, p: 0 }; cr.swing = { tau: 0 }; cr.tele = { f: 0 }
+    cr.slewW = at(V(sl, 0, 0)); cr.q0 = q0
+    return cr
   }
+
+  // 50 噸級汽車吊車 TC-50（支撐腳全伸、停放作業；可收腳行駛）
+  const crane = buildCrane(S.crane, {
+    vehicle: 'crane', names: { Cr: '吊車底盤', Up: '吊車上車', Bm: '吊臂基節', Tl: '吊臂伸縮節', Hk: '吊鉤' },
+    group: groups(G_CRANE, G_GROUND | G_EXC | G_TRUCK | G_HEAVY | G_LOAD | G_SOIL), color: 0xf2a900,
+    base: opts.craneAt || V(6, 0, -14), yaw: opts.craneYaw || 0, stowed: opts.craneStowed, luff0: opts.luff0, ci: input.crane, di: input.craneDrive,
+    carCom: V(0.4, 1.15, 0), carI: [6, 0.8, 1.3], carBoxes: [[6.2, 0.42, 1.25, V(0, 1.08, 0)], [0.8, 0.85, 1.25, V(5.5, 2.35, 0)]],
+    // 五軸全地形吊車：前三軸轉向、後兩軸驅動（每輪彈簧依 10 輪分攤，車高與四軸時相同）
+    axles: [['吊車一軸', 3.9, 1, false], ['吊車二軸', 2.45, 0.78, false], ['吊車三軸', 1.0, 0.55, false], ['吊車四軸', -1.9, 0, true], ['吊車五軸', -3.35, 0, true]], track: 1.0, mountY: 1.0,
+    tire: { R: 0.56, w: 0.38, pNom: 900e3, ktNom: 1.6e6, kWall: 4e4, sec: 0.26, I: 30, ks: 0.88e6, ksBump: 6.4e6, travel: 0.1, c: 3.6e4, brakeMax: 22e3, L0: 0.40 },
+    upCom: V(-1.7, 0.7, 0), upI: [2.4, 0.8, 1.3], upBoxes: [[2.0, 0.5, 1.2, V(-1.2, 0.55, 0)], [0.6, 0.6, 1.2, V(-3.2, 0.7, 0), 0x2b2d2f]],
+    bmCom: V(5.4, 0, 0), bmI: [5.6, 0.4, 0.45], bmBoxes: [[5.6, 0.42, 0.45, V(5.6, 0, 0)]],
+    tlCom: V(7.5, 0, 0), tlI: [4.5, 0.3, 0.32], tlBoxes: [[4.6, 0.3, 0.32, V(7.2, 0, 0)], [0.35, 0.4, 0.3, V(11.6, 0, 0), 0x2b2d2f]],
+    hkI: [0.3, 0.45, 0.25], hkBox: [0.28, 0.4, 0.22], hookDrop: 4.2,
+  })
+  for (const L of opts.craneLoads || S.crane.loads) mkLoad(L.name, L.abs ? V(L.x, 0, L.z) : add(crane.slewW, qrot(crane.q0, V(L.x, 0, L.z))), L.hx, L.hy, L.hz, L.mass, L.color, L.sling, L.surf)
+  // 挖土機也可以吊（吊點在履帶架四角）
+  loads.push({ rec: exc.parts.U, name: '挖土機', mass: E.mass.under + E.mass.upper + E.mass.boom + E.mass.arm + E.mass.bucket, points: [V(-1.9, 0.75, -1.2), V(1.9, 0.75, -1.2), V(-1.9, 0.75, 1.2), V(1.9, 0.75, 1.2)], slingL: 7.5 })
+  crane.mkLoad = mkLoad
+
+  // 200 噸級全地形吊車 AT-200：6 軸 12 輪（前三軸轉向、後三軸驅動），六節伸縮主臂，可加減配重
+  const heavy = buildCrane(S.heavy, {
+    vehicle: 'heavy', names: { Cr: '重吊底盤', Up: '重吊上車', Bm: '重吊基節', Tl: '重吊伸縮節', Hk: '重吊吊鉤' },
+    group: groups(G_HEAVY, G_GROUND | G_EXC | G_TRUCK | G_CRANE | G_LOAD | G_SOIL), color: 0xc8141e,
+    base: opts.heavyAt || V(22, 0, 26), yaw: opts.heavyYaw || 0, stowed: opts.heavyStowed, luff0: opts.heavyLuff0 ?? 0.75, ci: input.heavy, di: input.heavyDrive,
+    carCom: V(0.6, 1.2, 0), carI: [8, 1.6, 3.0], carBoxes: [[7.9, 0.45, 1.45, V(0.7, 1.15, 0)], [0.85, 0.9, 1.4, V(7.75, 2.5, 0)]],
+    axles: [['重吊一軸', 6.1, 1, false], ['重吊二軸', 4.5, 0.82, false], ['重吊三軸', 1.1, 0.35, false], ['重吊四軸', -0.5, 0, true], ['重吊五軸', -3.0, 0, true], ['重吊六軸', -4.6, 0, true]], track: 1.1, mountY: 1.12,
+    tire: { R: 0.68, w: 0.52, pNom: 900e3, ktNom: 3.0e6, kWall: 8e4, sec: 0.32, I: 60, ks: 1.7e6, ksBump: 12e6, travel: 0.12, c: 7e4, brakeMax: 45e3, L0: 0.40, cs: 25000 },
+    upCom: V(-1.2, 0.8, 0), upI: [3.2, 1.0, 1.5], upBoxes: [[2.6, 0.55, 1.45, V(-1.4, 0.6, 0)], [0.9, 0.7, 1.45, V(-4.6, 0.95, 0), 0x2b2d2f]],
+    bmCom: V(6.8, 0, 0), bmI: [7.0, 0.6, 0.6], bmBoxes: [[6.9, 0.62, 0.6, V(6.9, 0, 0)]],
+    tlCom: V(S.heavy.teleCom, 0, 0), tlI: [6.5, 0.45, 0.45], tlBoxes: [[6.0, 0.45, 0.45, V(7.6, 0, 0)], [0.5, 0.55, 0.45, V(13.4, 0, 0), 0x2b2d2f]],
+    hkI: [0.45, 0.6, 0.35], hkBox: [0.45, 0.6, 0.35], hookDrop: 6.0, hookDamp: 0.4,
+  })
+  for (const L of opts.heavyLoads || S.heavy.loads) mkLoad(L.name, L.abs ? V(L.x, 0, L.z) : add(heavy.slewW, qrot(heavy.q0, V(L.x, 0, L.z))), L.hx, L.hy, L.hz, L.mass, L.color, L.sling, L.surf)
+  heavy.mkLoad = mkLoad
+  { const cw0 = opts.heavyCw ?? (opts.heavyStowed ? 0 : S.heavy.cwMax); heavy.cw = heavy.cwTarget = cw0; if (cw0) setMassRaw(heavy.parts.Up, heavy.upBase, cw0, S.heavy.cwCom) }
+  const cranes = [crane, heavy]
 
   // ---------------- 土堆（高度場，可挖、可倒） ----------------
   const soil = (() => {
@@ -383,7 +440,8 @@ export function createSim(RAPIER, opts = {}) {
       if (!inX(o) && !inX(add(o, scl(d, maxT)))) return null
       let ta = 0, tb = -1
       if (f0 != null && f0 <= 0) tb = 0
-      else for (let t = 0.05; t <= maxT + 1e-6; t += 0.05) { const v = f(t); if (v == null) { ta = t; continue } if (v <= 0) { tb = t; break } ta = t }
+      // 每 5 cm 往下找一次，最後一定要檢查 maxT 本身：土面只比硬地高 5 mm 時，原本會跳過土面打到下面的砂石，履帶每一步在兩個高度間換來換去
+      else for (let t = Math.min(0.05, maxT); ; t = Math.min(t + 0.05, maxT)) { const v = f(t); if (v != null && v <= 0) { tb = t; break } ta = t; if (t >= maxT) break }
       if (tb < 0) return null
       if (tb > 0) for (let k = 0; k < 6; k++) { const m = (ta + tb) / 2, v = f(m); if (v != null && v <= 0) tb = m; else ta = m }
       const p = add(o, scl(d, tb)), e = 0.15
@@ -411,12 +469,14 @@ export function createSim(RAPIER, opts = {}) {
     const K = exc.parts.K.body, SO = S.soil
     const vMax = S.bucketCap
     let fTot = 0, cut = 0
+    // 顯式阻尼要守 c·dt/m < 1：所有接觸點的阻尼合計不超過 0.5·m/dt，否則挖斗在土裡每步正負跳
+    const cCap = 0.5 * (E.mass.bucket + dig.mass) / dt / (BK.pts.length * 3)
     // 斗底、斗背、刃口接觸土堆：支撐力＋切削阻力（與入土深度成正比）
     for (const pl of BK.pts) for (const z of [-0.45, 0, 0.45]) {
       const p = toWorld(K, V(pl.x, pl.y, z)), sy = soil.heightAt(p.x, p.z)
       if (sy == null) continue
       const d = sy - p.y; if (d <= 0) continue
-      const v = velAt(K, p), c = Math.min(1.2e4, 1.2e5 * d), kN = Math.min(6e3, 1e5 * d) // 鬆土承載力有上限：壓太大會陷進去
+      const v = velAt(K, p), c = Math.min(1.2e4, cCap, 1.2e5 * d), kN = Math.min(6e3, 1e5 * d) // 鬆土承載力有上限：壓太大會陷進去
       const f = add(V(0, kN, 0), scl(v, -c)); forceAt(K, f, p); fTot += len(f)
     }
     dig.force = fTot
@@ -461,8 +521,8 @@ export function createSim(RAPIER, opts = {}) {
   function payloadOnDeck() {
     const Tr = truck.trailer.body, q = qconj(Tr.rotation()), p0 = Tr.translation(), v0 = Tr.linvel()
     let m = dig.onDeck * S.soil.density
-    for (const L of crane.loads) {
-      if (crane.attached === L) continue
+    for (const L of loads) {
+      if (cranes.some(c => c.attached === L)) continue
       const b = L.rec.body, lp = qrot(q, sub(b.translation(), p0)), dv = len(sub(b.linvel(), v0))
       if (lp.x > -0.2 && lp.x < 8.8 && Math.abs(lp.z) < 1.8 && lp.y > 0.7 && lp.y < 4 && dv < 0.8) m += L.mass
     }
@@ -477,8 +537,6 @@ export function createSim(RAPIER, opts = {}) {
       if (damage.frame >= 1) { damage.frameBent = true; dmgEvent('板車車架嚴重超載變形（中段下彎），之後限速 20 km/h') }
     }
   }
-  const input = { travel: 0, turn: 0, swing: 0, boom: 0, arm: 0, bucket: 0, throttle: 0, brake: 0, steer: 0, park: true, reverse: false, crane: { swing: 0, luff: 0, tele: 0, hoist: 0 }, craneDrive: { throttle: 0, brake: 0, steer: 0, park: true, reverse: false } }
-
   // ---------------- 每一步的物理 ----------------
   const ray = new RAPIER.Ray(V(), V())
   function castDown(origin, dir, maxLen, filter, exclude) {
@@ -503,7 +561,9 @@ export function createSim(RAPIER, opts = {}) {
     return I
   }
   const relAngle = (pb, cb) => { const q = qmul(qconj(pb.rotation()), cb.rotation()); return 2 * Math.atan2(q.z, q.w) }
-  const BETA = 0.35
+  const TRACK_HARD = +(globalThis.TRACK_HARD ?? 3)
+  const EXC_DTAU = +(globalThis.EXC_DTAU || 0.03)
+const BETA = 0.35
 
   function hydraulics(dt) {
     const P = exc.parts, cyl = exc.cyl
@@ -533,10 +593,12 @@ export function createSim(RAPIER, opts = {}) {
       const omegaCmd = Math.abs(dLdth) > 1e-3 ? vCmd / dLdth : 0
       const omegaRel = dot(sub(cb.angvel(), pb.angvel()), axis)
       const I = subtreeInertia(subtree[k], pin, axis)
-      c.tau += BETA * I * (omegaCmd - omegaRel) / dt
       // 溢流閥：力量上限 = 壓力 × 面積
       const fMax = E.reliefPa * c.ap, fMin = -E.reliefPa * c.ar
       const tLo = Math.min(fMax * dLdth, fMin * dLdth), tHi = Math.max(fMax * dLdth, fMin * dLdth)
+      // 反作用力也推動上車與整台機器（等效慣量比子樹小），所以限制每步建壓速度，避免每步正負跳動
+      const dMax = EXC_DTAU * Math.max(-tLo, tHi)
+      c.tau += clamp(BETA * I * (omegaCmd - omegaRel) / dt, -dMax, dMax)
       c.tau = clamp(c.tau, tLo, tHi)
       // 油缸到底（關節限位）且沒有操作時，洩掉頂住限位的多餘壓力
       const lj = exc.joints[c.joint].lim
@@ -579,8 +641,8 @@ export function createSim(RAPIER, opts = {}) {
         const other = h.body && !h.body.isFixed() ? h.body : null
         const vRel = sub(velAt(U, p), velAt(other, p))
         const vn = dot(vRel, nrm)
-        // 履帶板與鋼板接觸：超過 15 mm（橡膠墊／履帶板彈性）後剛度提高 11 倍，模擬鋼對鋼硬接觸
-        const fn = Math.max(0, E.contactK * pen + 10 * E.contactK * Math.max(0, pen - 0.015) - E.contactC * vn)
+        // 履帶板與鋼板接觸：超過 15 mm（橡膠墊／履帶板彈性）後剛度提高 4 倍，模擬鋼對鋼硬接觸（再硬會超過 120 Hz 的穩定極限 ωdt<1，車身被撐起只剩後端著地時會每步跳）
+        const fn = Math.max(0, E.contactK * pen + TRACK_HARD * E.contactK * Math.max(0, pen - 0.015) - E.contactC * vn)
         let t = sub(fwd, scl(nrm, dot(fwd, nrm))); t = norm(t); const l = cross(nrm, t)
         const st = dot(vRel, t) - tr.vBelt, sl = dot(vRel, l)
         c.d.x += st * dt; c.d.y += sl * dt
@@ -682,7 +744,7 @@ export function createSim(RAPIER, opts = {}) {
         w.d.x += sx * h; w.d.y += sy * h
         const roll = Math.abs(w.omega * Reff) + Math.abs(vx) * 0.5
         w.d.x -= w.d.x * Math.min(1, roll * h / relax); w.d.y -= w.d.y * Math.min(1, roll * h / relax)
-        let fx = -Cx * w.d.x - 1500 * sx, fy = -Cy * w.d.y - 1500 * sy
+        const cs = w.cs ?? 1500; let fx = -Cx * w.d.x - cs * sx, fy = -Cy * w.d.y - cs * sy
         const fmax = mu * F, ft = Math.hypot(fx, fy)
         if (ft > fmax && ft > 0) { const k = fmax / ft; fx *= k; fy *= k; w.d.x = -fx / Cx; w.d.y = -fy / Cy }
         // 輪胎轉動：驅動扭力、煞車、滾動阻力、地面反力
@@ -741,82 +803,128 @@ export function createSim(RAPIER, opts = {}) {
     if (truck.rampState === 'lowering' && truck.ramps.every(r => r.ang > 0.27)) { truck.rampState = 'down'; for (const r of truck.ramps) r.joint.configureMotorPosition(0, 0, 0) }
   }
   // ---------------- 吊車物理 ----------------
-  function ratedLoad(R) { const tb = S.crane.chart; if (R <= tb[0][0]) return tb[0][1]; for (let i = 1; i < tb.length; i++) if (R <= tb[i][0]) { const [r0, a] = tb[i - 1], [r1, b] = tb[i]; return a + (b - a) * (R - r0) / (r1 - r0) } return 0 }
-  function craneStep(dt) {
-    const C = S.crane, P = crane.parts, ci = input.crane
+  function ratedLoad(tb, R) { if (R <= tb[0][0]) return tb[0][1]; for (let i = 1; i < tb.length; i++) if (R <= tb[i][0]) { const [r0, a] = tb[i - 1], [r1, b] = tb[i]; return a + (b - a) * (R - r0) / (r1 - r0) } return 0 }
+  function setMassRaw(rec, b, extra, extraCom) { setMass(rec, b.m, b.com, b.I, extra, extraCom) }
+  // 穩定度：以支撐面（支撐腳或輪胎）的每一條邊當傾翻軸，算吊車自重的穩定力矩 ÷ 吊點力臂 = 傾翻吊重（kg）
+  function tippingLoad(cr, tip) {
+    const C = cr.C, Cb = cr.parts.Cr.body, inv = qconj(Cb.rotation()), o = Cb.translation(), loc = p => qrot(inv, sub(p, o))
+    let x0, x1, z0, z1
+    if (cr.outrig === 'set') { x0 = Math.min(...cr.pads.map(p => p.x)); x1 = Math.max(...cr.pads.map(p => p.x)); z1 = (C.beamIn ?? 1.3) + (C.beamOut ?? 2.3) * cr.beam; z0 = -z1 }
+    else { const ws = cr.drv.wheels; x0 = Math.min(...ws.map(w => w.mount.x)); x1 = Math.max(...ws.map(w => w.mount.x)); z1 = Math.max(...ws.map(w => w.mount.z)) + ws[0].w / 2; z0 = -z1 }
+    const parts = []
+    for (const r of bodies) if (r.vehicle === cr.vehicle) { const c = loc(r.body.worldCom()); parts.push([r.mass, c.x, c.z]) }
+    const t = loc(tip)
+    let best = Infinity
+    for (const [nx, nz, d] of [[1, 0, x1], [-1, 0, -x0], [0, 1, z1], [0, -1, -z0]]) {
+      const arm = t.x * nx + t.z * nz - d; if (arm < 0.05) continue
+      let M = 0; for (const [m, x, z] of parts) M += m * (d - (x * nx + z * nz))
+      best = Math.min(best, Math.max(0, M) / arm)
+    }
+    return best
+  }
+  function craneStep(cr, dt) {
+    const C = cr.C, P = cr.parts, ci = cr.ci
     const Cr = P.Cr.body, Up = P.Up.body, Bm = P.Bm.body, Tl = P.Tl.body, Hk = P.Hk.body
+    const padY = C.padY ?? 1.0, bIn = C.beamIn ?? 1.3, bOut = C.beamOut ?? 2.3, jB = C.jackBase ?? 0.5, jS = C.jackStroke ?? 0.56
+    const tK = C.padTK ?? 1e6, tC = C.padTC ?? 2e4
     // 支撐腳：鋼板墊與地面的彈簧阻尼接觸＋靜摩擦
     const up = dirWorld(Cr, V(0, 1, 0)), down = scl(up, -1)
-    for (const pd of crane.pads) {
-      pd.o = V(pd.x, 1.0, pd.zs * (1.3 + 2.3 * crane.beam)); const rest = 0.5 + 0.56 * crane.jack
-      const o = toWorld(Cr, pd.o), h = castDown(o, down, 1.3, G_GROUND | G_TRUCK | G_SOIL)
+    for (const pd of cr.pads) {
+      pd.o = V(pd.x, padY, pd.zs * (bIn + bOut * cr.beam)); const rest = jB + jS * cr.jack
+      const o = toWorld(Cr, pd.o), h = castDown(o, down, rest + 0.3 + (padY - 1.0), G_GROUND | G_TRUCK | G_SOIL)
       pd.hit = false; pd.fn = 0
       if (!h || h.toi > rest) { pd.d.x = pd.d.y = 0; continue }
       const pen = rest - h.toi, p = add(o, scl(down, h.toi)), nrm = h.normal, v = velAt(Cr, p), vn = dot(v, nrm)
       const fn = Math.max(0, C.padK * pen - C.padC * vn)
       const t1 = norm(cross(nrm, V(0, 0, 1))), t2 = cross(nrm, t1), vt1 = dot(v, t1), vt2 = dot(v, t2)
       pd.d.x += vt1 * dt; pd.d.y += vt2 * dt
-      let f1 = -1e6 * pd.d.x - 2e4 * vt1, f2 = -1e6 * pd.d.y - 2e4 * vt2
-      const fm = 0.6 * fn, ft = Math.hypot(f1, f2); if (ft > fm && ft > 0) { f1 *= fm / ft; f2 *= fm / ft; pd.d.x = -f1 / 1e6; pd.d.y = -f2 / 1e6 }
+      let f1 = -tK * pd.d.x - tC * vt1, f2 = -tK * pd.d.y - tC * vt2
+      const fm = 0.6 * fn, ft = Math.hypot(f1, f2); if (ft > fm && ft > 0) { f1 *= fm / ft; f2 *= fm / ft; pd.d.x = -f1 / tK; pd.d.y = -f2 / tK }
       forceAt(Cr, add(add(scl(nrm, fn), scl(t1, f1)), scl(t2, f2)), p); pd.fn = fn; pd.hit = true; pd.pen = pen
     }
     // 支撐腳收放：放下＝先伸橫樑再放油壓腳；收起＝先收腳再收橫樑
-    if (crane.outrig === 'deploying') { if (crane.beam < 1) crane.beam = Math.min(1, crane.beam + dt / 4); else { crane.jack = Math.min(1, crane.jack + dt / 5); if (crane.jack >= 1) crane.outrig = 'set' } }
-    if (crane.outrig === 'retracting') { if (crane.jack > 0) crane.jack = Math.max(0, crane.jack - dt / 5); else { crane.beam = Math.max(0, crane.beam - dt / 4); if (crane.beam <= 0) crane.outrig = 'stowed' } }
+    if (cr.outrig === 'deploying') { if (cr.beam < 1) cr.beam = Math.min(1, cr.beam + dt / 4); else { cr.jack = Math.min(1, cr.jack + dt / 5); if (cr.jack >= 1) cr.outrig = 'set' } }
+    if (cr.outrig === 'retracting') { if (cr.jack > 0) cr.jack = Math.max(0, cr.jack - dt / 5); else { cr.beam = Math.max(0, cr.beam - dt / 4); if (cr.beam <= 0) cr.outrig = 'stowed' } }
     // 支撐腳橫樑碰撞體跟著伸縮
-    if (crane.beamShown !== crane.beam) { crane.beamShown = crane.beam; const zL = 1.3 + 2.3 * crane.beam
-      for (const b of crane.beamCols) { b.c.setHalfExtents(V(0.3, 0.12, zL / 2)); b.c.setTranslationWrtParent(V(b.x, 0.95, b.zs * zL / 2)) } }
+    if (cr.beamShown !== cr.beam) { cr.beamShown = cr.beam; const zL = bIn + bOut * cr.beam
+      for (const b of cr.beamCols) { b.c.setHalfExtents(V(0.3, 0.12, zL / 2)); b.c.setTranslationWrtParent(V(b.x, padY - 0.05, b.zs * zL / 2)) } }
+    // 配重：每秒裝／卸 cwRate 公斤（上車質量與重心跟著變）
+    if (C.cwMax && cr.cw !== cr.cwTarget) {
+      cr.cw += clamp(cr.cwTarget - cr.cw, -C.cwRate * dt, C.cwRate * dt)
+      if (Math.abs(cr.cw - (P.Up.mass - cr.upBase.m)) > 60 || cr.cw === cr.cwTarget) setMassRaw(P.Up, cr.upBase, cr.cw, C.cwCom)
+    }
+    // 伸縮臂：各節依序伸出，伸縮節的重心只走伸出量的 60%（五節平均）
+    if (C.teleCom != null && Math.abs(cr.teleExt - cr.tlComExt) > 0.25) { cr.tlComExt = cr.teleExt; const b = cr.tlBase; P.Tl.com = V(C.teleCom - 0.4 * cr.teleExt, 0, 0); P.Tl.mass = b.m; P.Tl.body.setAdditionalMassProperties(b.m, P.Tl.com, b.I, QI, true) }
     // 量測：作業半徑、吊重（由鋼索張力換算，像實車力矩限制器）
-    const tip = toWorld(Tl, C.tip), hookTop = toWorld(Hk, V(0, 0.45, 0))
+    const hkTop = C.hookTop ?? 0.45
+    const tip = toWorld(Tl, C.tip), hookTop = toWorld(Hk, V(0, hkTop, 0))
     const slew = toWorld(Up, V(0, 0, 0)), upC = dirWorld(Cr, V(0, 1, 0))
     const rv = sub(tip, slew), R = len(sub(rv, scl(upC, dot(rv, upC))))
-    crane.radius = R; crane.teleExt = crane.jTele ? dot(sub(Tl.translation(), Bm.translation()), dirWorld(Bm, V(1, 0, 0))) : 0
-    crane.boomLen = C.tip.x + crane.teleExt; crane.luffAng = relAngle(Up, Bm)
+    cr.radius = R; cr.teleExt = cr.jTele ? dot(sub(Tl.translation(), Bm.translation()), dirWorld(Bm, V(1, 0, 0))) : 0
+    cr.boomLen = C.tip.x + cr.teleExt; cr.luffAng = relAngle(Up, Bm)
     // 力矩限制器的吊重量測有 0.8 秒低通濾波（實車也會濾掉擺動造成的跳動）
-    crane.loadF = (crane.loadF ?? 0) + (Math.max(0, crane.T / S.g - C.hookMass) - (crane.loadF ?? 0)) * Math.min(1, dt / 0.8)
-    crane.load = crane.loadF
-    // 沒撐支撐腳（輪胎上作業）額定只剩 25%
-    crane.rated = ratedLoad(R) * (crane.outrig === 'set' ? 1 : 0.25)
-    crane.ratio = (crane.load / 1000) / Math.max(0.05, crane.rated)
-    const lmiBlock = crane.lmiOn && crane.ratio >= 1.0
+    cr.loadF = (cr.loadF ?? 0) + (Math.max(0, cr.T / S.g - C.hookMass) - (cr.loadF ?? 0)) * Math.min(1, dt / 0.8)
+    cr.load = cr.loadF
+    if (C.cwMax) {
+      // 200 噸級：額定 = min(吊重表 × 配重比例上限, 傾翻吊重 × 85%（支撐腳）／75%（輪胎）)
+      cr.stabT = (cr.stabT ?? 0) - dt
+      if (cr.stabT <= 0) { cr.stabT = 0.1; cr.tipLoad = tippingLoad(cr, tip) }
+      const set = cr.outrig === 'set'
+      cr.rated = Math.min(ratedLoad(C.chart, R) * (set ? 1 : 0.2), cr.tipLoad / 1000 * (set ? 0.85 : 0.75))
+    } else {
+      // 沒撐支撐腳（輪胎上作業）額定只剩 25%
+      cr.rated = ratedLoad(C.chart, R) * (cr.outrig === 'set' ? 1 : 0.25)
+    }
+    cr.ratio = (cr.load / 1000) / Math.max(0.05, cr.rated)
+    const lmiBlock = cr.lmiOn && cr.ratio >= 1.0
     const ropeD = len(sub(tip, hookTop)), twoBlock = ropeD < C.twoBlock
-    crane.warn = []
-    if (lmiBlock) crane.warn.push('力矩限制器：超過額定，禁止起升／伸臂／趴臂')
-    else if (crane.ratio > 0.9) crane.warn.push('接近額定負荷 ' + (crane.ratio * 100).toFixed(0) + '%')
-    if (twoBlock) crane.warn.push('過捲防止：吊鉤太靠近臂頭')
-    const padsOff = crane.pads.filter(p => p.fn < 1000).length
-    if (crane.outrig === 'set' && padsOff) crane.warn.push(`有 ${padsOff} 支支撐腳離地，吊車正在傾翻！`)
-    if (crane.outrig !== 'set') crane.warn.push(crane.outrig === 'stowed' ? '支撐腳已收起：可行駛，吊重只剩 25%' : '支撐腳收放中…')
+    cr.warn = []
+    if (lmiBlock) cr.warn.push('力矩限制器：超過額定，禁止起升／伸臂／趴臂')
+    else if (cr.ratio > 0.9) cr.warn.push('接近額定負荷 ' + (cr.ratio * 100).toFixed(0) + '%')
+    if (twoBlock) cr.warn.push('過捲防止：吊鉤太靠近臂頭')
+    const padsOff = cr.pads.filter(p => p.fn < (C.padOff ?? 1000)).length
+    if (cr.outrig === 'set' && padsOff) cr.warn.push(`有 ${padsOff} 支支撐腳離地，吊車正在傾翻！`)
+    if (cr.outrig !== 'set') cr.warn.push(cr.outrig === 'stowed' ? (C.cwMax ? '支撐腳已收起：可行駛，只能輪胎上輕吊' : '支撐腳已收起：可行駛，吊重只剩 25%') : '支撐腳收放中…')
+    if (C.cwMax && cr.cw !== cr.cwTarget) cr.warn.push(`配重${cr.cwTarget > cr.cw ? '安裝' : '拆卸'}中… ${(cr.cw / 1000).toFixed(0)} t`)
     // 指令限制（力矩限制器與過捲）
     // 比例閥：操作桿到油缸速度有斜率限制（約 0.5 秒全開），避免衝擊
-    const vs = crane.valve || (crane.valve = { hoist: 0, tele: 0, luff: 0, swing: 0 })
+    const vs = cr.valve || (cr.valve = { hoist: 0, tele: 0, luff: 0, swing: 0 })
     for (const k of ['hoist', 'tele', 'luff', 'swing']) vs[k] += clamp(clamp(ci[k], -1, 1) - vs[k], -2 * dt, 2 * dt)
     let uH = vs.hoist, uT = vs.tele, uL = vs.luff
     if (lmiBlock) { if (uH > 0) uH = 0; if (uT > 0) uT = 0; if (uL < 0) uL = 0 }
     if (twoBlock) { if (uH > 0) uH = 0; if (uT > 0) uT = 0 }
-    crane.cmd = { hoist: uH, tele: uT, luff: uL }
+    cr.cmd = { hoist: uH, tele: uT, luff: uL }
     // 捲揚機：鋼索長度改變（力量超過最大拉力時失速）
     const lineMax = C.lineMax * C.parts
-    crane.stall = uH > 0 && crane.T > lineMax
-    if (!crane.stall) crane.L0 = clamp(crane.L0 - uH * C.hoistSpeed * dt, 1.0, 60)
+    cr.stall = uH > 0 && cr.T > lineMax
+    if (!cr.stall) cr.L0 = clamp(cr.L0 - uH * C.hoistSpeed * dt, 1.0, C.ropeMax ?? 60)
     // 鋼索：多股鋼索等效彈簧（只受拉）
     // 真實剛度 n·EA/L；為了 120 Hz 顯式積分穩定，上限設為吊鉤質量可承受的值（伸長量仍只有數公分）
-    const kRope = Math.min(C.parts * C.ropeEA / Math.max(1, crane.L0), 5000 * C.hookMass)
+    const kRope = Math.min(C.parts * C.ropeEA / Math.max(1, cr.L0), 5000 * C.hookMass)
     const dVec = sub(hookTop, tip), d = len(dVec), dir = scl(dVec, 1 / Math.max(d, 1e-6))
     const vRel = dot(sub(velAt(Hk, hookTop), velAt(Tl, tip)), dir)
-    const mEff = C.hookMass + (crane.attached ? crane.attached.mass : 0)
+    const mEff = C.hookMass + (cr.attached ? cr.attached.mass : 0)
     const cRope = 0.5 * Math.sqrt(kRope * C.hookMass)
-    let T = kRope * (d - crane.L0) + cRope * vRel
-    T = Math.max(0, d > crane.L0 ? T : 0)
-    crane.T = T; crane.ropeLen = d
+    let T = kRope * (d - cr.L0) + cRope * vRel
+    T = Math.max(0, d > cr.L0 ? T : 0)
+    cr.T = T; cr.ropeLen = d
     if (T > 0) { forceAt(Hk, scl(dir, -T), hookTop); forceAt(Tl, scl(dir, T), tip) }
     // 吊帶：吊鉤到吊點（只受拉）
-    for (const s of crane.slings) {
-      const a = toWorld(Hk, V(0, -0.42, 0)), b = toWorld(s.load.rec.body, s.pt), v = sub(b, a), L = len(v), n = scl(v, 1 / Math.max(L, 1e-6))
+    const hkBot = C.hookBot ?? -0.42
+    for (const s of cr.slings) {
+      const a = toWorld(Hk, V(0, hkBot, 0)), b = toWorld(s.load.rec.body, s.pt), v = sub(b, a), L = len(v), n = scl(v, 1 / Math.max(L, 1e-6))
       const vr = dot(sub(velAt(s.load.rec.body, b), velAt(Hk, a)), n)
-      const kS = 800 * S.crane.hookMass, cS = 0.9 * Math.sqrt(kS * S.crane.hookMass)
+      const kS = 800 * C.hookMass, cS = 0.9 * Math.sqrt(kS * C.hookMass)
       s.T = L > s.L0 ? Math.max(0, kS * (L - s.L0) + cS * vr) : 0
       if (s.T > 0) { forceAt(Hk, scl(n, s.T), a); forceAt(s.load.rec.body, scl(n, -s.T), b) }
+    }
+    // 大吊車：捲揚機油壓馬達與制動器吸收吊物上下彈跳（臂頭↔吊物沿鋼索方向的阻尼，阻尼比 loadDamp）
+    // 吊鉤很輕，阻尼不能全放在吊鉤上（c·dt/m<1），所以直接作用在吊物與臂頭之間
+    if (C.loadDamp && cr.attached && T > 0 && cr.slings.some(s => s.T > 0)) {
+      const Lb = cr.attached.rec.body, pL = Lb.worldCom(), kS4 = 4 * 800 * C.hookMass, kSer = 1 / (1 / kRope + 1 / kS4)
+      const cL = 2 * C.loadDamp * Math.sqrt(kSer * cr.attached.mass)
+      const vr = dot(sub(Lb.linvel(), velAt(Tl, tip)), dir), F = scl(dir, -cL * vr)
+      forceAt(Lb, F, pL); forceAt(Tl, scl(F, -1), tip)
     }
     // 變幅油缸
     {
@@ -827,11 +935,11 @@ export function createSim(RAPIER, opts = {}) {
       const omegaCmd = uL * C.luffSpeed, omegaRel = dot(sub(cb.angvel(), pb.angvel()), axis)
       // 吊物掛在鋼索上（不是剛性連接），不能算進等效慣量，否則伸臂時控制會震盪
       const I = subtreeInertia([P.Bm, P.Tl], pin, axis) + C.hookMass * len(sub(tip, pin)) ** 2
-      const lf = crane.luff
+      const lf = cr.luff
       const tA = C.reliefPa * ap * dLdth, tB = -C.reliefPa * ar * dLdth
       // 油壓建壓有速度限制（閥與油的可壓縮性），避免每步正負跳動
       const dMax = 0.04 * Math.abs(tA)
-      lf.tau += clamp(0.25 * I * (omegaCmd - omegaRel) / dt, -dMax, dMax)
+      lf.tau += clamp((C.luffGain ?? 0.25) * I * (omegaCmd - omegaRel) / dt, -dMax, dMax)
       lf.tau = clamp(lf.tau, Math.min(tA, tB), Math.max(tA, tB))
       lf.force = lf.tau / dLdth; lf.p = lf.force >= 0 ? lf.force / ap : -lf.force / ar; lf.L = len(Lv)
       const f = scl(cdir, lf.force); forceAt(cb, f, rodPt); forceAt(pb, scl(f, -1), basePt)
@@ -839,8 +947,10 @@ export function createSim(RAPIER, opts = {}) {
     // 伸縮油缸
     {
       const ax = dirWorld(Bm, V(1, 0, 0)), vRelT = dot(sub(Tl.linvel(), Bm.velocityAtPoint(Tl.translation())), ax)
-      const te = crane.tele
-      te.f += BETA * (C.teleMass + 0.3 * mEff) * (uT * C.teleSpeed - vRelT) / dt
+      const te = cr.tele
+      // 控制等效質量：吊物掛在鋼索上，只算一部分（大吊車設上限，守 ωdt<1）
+      const mCtl = C.teleMass + Math.min(0.3 * mEff, (C.teleCtlCap ?? Infinity) * C.teleMass)
+      te.f += BETA * mCtl * (uT * C.teleSpeed - vRelT) / dt
       te.f = clamp(te.f, -C.teleForce, C.teleForce)
       const at = toWorld(Tl, V(1.5, 0, 0)); forceAt(Tl, scl(ax, te.f), at); forceAt(Bm, scl(ax, -te.f), at)
     }
@@ -851,40 +961,51 @@ export function createSim(RAPIER, opts = {}) {
       // 迴轉馬達夾在上車與底盤之間：有效慣量是兩邊串聯（底盤沒被地面鎖死時，用上車慣量會讓控制震盪）
       const Iu = subtreeInertia([P.Up, P.Bm, P.Tl], Up.translation(), axis), Ic = subtreeInertia([P.Cr], Up.translation(), axis)
       const I = Iu * Ic / (Iu + Ic)
-      const sw = crane.swing
+      const sw = cr.swing
       sw.tau += clamp(BETA * I * (u * C.swingSpeed - omegaRel) / dt, -0.05 * C.swingTorque, 0.05 * C.swingTorque)
       const lim = Math.abs(u) > 0.02 ? C.swingTorque : C.swingBrake
       sw.tau = clamp(sw.tau, -lim, lim); sw.omega = omegaRel
       const t = scl(axis, sw.tau); Up.addTorque(t, true); Cr.addTorque(scl(t, -1), true)
-      crane.swingAng = relAngleY(Cr, Up)
+      cr.swingAng = relAngleY(Cr, Up)
     }
   }
   const relAngleY = (pb, cb) => { const q = qmul(qconj(pb.rotation()), cb.rotation()); return 2 * Math.atan2(q.y, q.w) }
-  // 掛上／解開吊帶：吊鉤要在吊物上方、吊帶長度範圍內
-  function craneOutriggers() {
-    if (crane.outrig === 'set' || crane.outrig === 'deploying') { crane.outrig = 'retracting'; return '收起支撐腳' }
-    if (Math.abs(crane.drv.speed) > 0.2) return '先停車才能放支撐腳'
-    crane.outrig = 'deploying'; return '放下支撐腳'
+  function craneOutriggers(cr = crane) {
+    if (cr.outrig === 'set' || cr.outrig === 'deploying') {
+      if (cr.C.cwMax && Math.max(cr.cw, cr.cwTarget) > cr.C.cwDriveMax) return `配重 ${(Math.max(cr.cw, cr.cwTarget) / 1000).toFixed(0)} t 太重，先卸到 ${(cr.C.cwDriveMax / 1000).toFixed(0)} t 以下才能收支撐腳`
+      cr.outrig = 'retracting'; return '收起支撐腳'
+    }
+    if (Math.abs(cr.drv.speed) > 0.2) return '先停車才能放支撐腳'
+    cr.outrig = 'deploying'; return '放下支撐腳'
   }
-  function craneHook() {
-    if (crane.slings.length) { crane.slings = []; crane.attached = null; return { ok: true, msg: '已解開吊帶' } }
-    const Hk = crane.parts.Hk.body, a = toWorld(Hk, V(0, -0.42, 0))
+  // 配重：dir = +1 加一塊、-1 卸一塊（只有支撐腳撐好時可以裝卸）
+  function craneCounterweight(cr = heavy, dir = 1) {
+    const C = cr.C; if (!C.cwMax) return '這台吊車沒有可拆配重'
+    if (cr.outrig !== 'set') return '支撐腳撐好才能裝卸配重'
+    const t = clamp(cr.cwTarget + dir * C.cwStep, 0, C.cwMax)
+    if (t === cr.cwTarget) return dir > 0 ? `配重已滿 ${(C.cwMax / 1000).toFixed(0)} t` : '配重已全部卸下'
+    cr.cwTarget = t; return `${dir > 0 ? '安裝' : '拆卸'}配重 → ${(t / 1000).toFixed(0)} t`
+  }
+  // 掛上／解開吊帶：吊鉤要在吊物上方、吊帶長度範圍內
+  function craneHook(cr = crane) {
+    if (cr.slings.length) { cr.slings = []; cr.attached = null; return { ok: true, msg: '已解開吊帶' } }
+    const Hk = cr.parts.Hk.body, a = toWorld(Hk, V(0, cr.C.hookBot ?? -0.42, 0))
     let best = null
-    for (const L of crane.loads) {
+    for (const L of loads) {
       const b = L.rec.body, pts = L.points.map(p => toWorld(b, p)), dmax = Math.max(...pts.map(p => len(sub(p, a))))
       if (dmax <= L.slingL + 0.2 && (!best || dmax < best.d)) best = { L, d: dmax }
     }
     if (!best) return { ok: false, msg: '吊鉤附近沒有吊物（吊鉤要放到吊物正上方，吊帶長度內）' }
-    crane.slings = best.L.points.map(pt => ({ load: best.L, pt, L0: best.L.slingL, T: 0 }))
-    crane.attached = best.L
+    cr.slings = best.L.points.map(pt => ({ load: best.L, pt, L0: best.L.slingL, T: 0 }))
+    cr.attached = best.L
     return { ok: true, msg: '已掛上：' + best.L.name }
   }
   let stepMs = 0
   function step() {
     const t0 = (typeof performance !== 'undefined' ? performance : Date).now()
     for (const r of bodies) if (!r.body.isFixed()) { r.body.resetForces(true); r.body.resetTorques(true) }
-    hydraulics(S.dt); tracks(S.dt); wheels(S.dt); chains(); rampsUpdate(); craneStep(S.dt); digStep(S.dt); damageStep(S.dt)
-    { const ci = input.craneDrive; if (crane.outrig !== 'stowed') { ci.throttle = 0; ci.park = true }; wheels(S.dt, crane.drv, ci, S.crane.drive) }
+    hydraulics(S.dt); tracks(S.dt); wheels(S.dt); chains(); rampsUpdate(); for (const cr of cranes) craneStep(cr, S.dt); digStep(S.dt); damageStep(S.dt)
+    for (const cr of cranes) { const di = cr.di; if (cr.outrig !== 'stowed') { di.throttle = 0; di.park = true }; wheels(S.dt, cr.drv, di, cr.C.drive) }
     world.step()
     time += S.dt
     stepMs = stepMs * 0.95 + ((typeof performance !== 'undefined' ? performance : Date).now() - t0) * 0.05
@@ -919,14 +1040,18 @@ export function createSim(RAPIER, opts = {}) {
         deckTilt: Math.acos(clamp(dirWorld(truck.trailer.body, V(0, 1, 0)).y, -1, 1)),
       },
       soil: { bucketV: dig.V, bucketMass: dig.mass, onDeck: dig.onDeck, deckMass: dig.onDeck * S.soil.density, cut: dig.cut, force: dig.force, spilled: dig.spilled, pile: soil.volume() },
-      crane: {
-        mass: vehicleCog('crane').mass, radius: crane.radius, boomLen: crane.boomLen, luffAng: crane.luffAng, swingAng: crane.swingAng, teleExt: crane.teleExt,
-        load: crane.load, rated: crane.rated, ratio: crane.ratio, T: crane.T, ropeLen: crane.L0, lmiOn: crane.lmiOn, stall: crane.stall,
-        pads: crane.pads.map(p => p.fn), luffP: crane.luff.p, luffF: crane.luff.force, teleF: crane.tele.f, swingTau: crane.swing.tau,
-        attached: crane.attached ? crane.attached.name : null, slings: crane.slings.map(s => s.T), warn: crane.warn,
-        tilt: Math.acos(clamp(dirWorld(crane.parts.Cr.body, V(0, 1, 0)).y, -1, 1)), outrig: crane.outrig, beam: crane.beam, jack: crane.jack,
-        speed: crane.drv.speed, park: crane.drv.park, reverse: crane.drv.reverse, rpm: crane.drv.rpm, wheels: crane.drv.wheels.map(w => ({ axle: w.axle, fz: w.fz, defl: w.defl, p: w.p })),
-      },
+      crane: craneTel(crane), heavy: craneTel(heavy),
+    }
+  }
+  function craneTel(cr) {
+    return {
+        mass: vehicleCog(cr.vehicle).mass, radius: cr.radius, boomLen: cr.boomLen, luffAng: cr.luffAng, swingAng: cr.swingAng, teleExt: cr.teleExt,
+        load: cr.load, rated: cr.rated, ratio: cr.ratio, T: cr.T, ropeLen: cr.L0, lmiOn: cr.lmiOn, stall: cr.stall,
+        pads: cr.pads.map(p => p.fn), luffP: cr.luff.p, luffF: cr.luff.force, teleF: cr.tele.f, swingTau: cr.swing.tau,
+        attached: cr.attached ? cr.attached.name : null, slings: cr.slings.map(s => s.T), warn: cr.warn,
+        tilt: Math.acos(clamp(dirWorld(cr.parts.Cr.body, V(0, 1, 0)).y, -1, 1)), outrig: cr.outrig, beam: cr.beam, jack: cr.jack,
+        speed: cr.drv.speed, park: cr.drv.park, reverse: cr.drv.reverse, rpm: cr.drv.rpm, wheels: cr.drv.wheels.map(w => ({ axle: w.axle, fz: w.fz, defl: w.defl, p: w.p })),
+        cw: cr.cw, cwTarget: cr.cwTarget, tipLoad: cr.tipLoad ?? null,
     }
   }
 
@@ -945,5 +1070,5 @@ export function createSim(RAPIER, opts = {}) {
     for (const w of truck.wheels) { w.dmg = 0; w.springHit = 0; if (w.burst) { w.burst = false; w.p = w.pNom } if (w.springBroken) { w.springBroken = false; w.ks /= 0.3 } }
     damage.frame = 0; damage.frameBent = false; damage.log.length = 0
   }
-  return { RAPIER, world, bodies, exc, truck, input, step, telemetry, tieDown, setRamps, crane, craneHook, craneOutriggers, surfOf, soil, dig, damage, addPlate, repairTruck, set onSpawn(f) { onSpawn = f }, get time() { return time }, toWorld, dirWorld, math, SPEC }
+  return { RAPIER, world, bodies, exc, truck, input, step, telemetry, tieDown, setRamps, crane, heavy, cranes, loads, craneHook, craneOutriggers, craneCounterweight, surfOf, soil, dig, damage, addPlate, repairTruck, set onSpawn(f) { onSpawn = f }, get time() { return time }, toWorld, dirWorld, math, SPEC }
 }
