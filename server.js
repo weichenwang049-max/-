@@ -1,13 +1,13 @@
 // 重機工地 Online：靜態網頁 + WebSocket 房間伺服器
 // 房主（房間第一個人）的瀏覽器跑物理；其他人把搖桿量送給房主，房主把畫面狀態廣播給大家
 const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib'), { WebSocketServer } = require('ws')
-const PORT = process.env.PORT || 3000, MAX_PLAYERS = 4, VEHICLES = ['exc', 'truck', 'crane']
+const PORT = process.env.PORT || 3000, MAX_PLAYERS = 4, VEHICLES = ['exc', 'truck', 'crane', 'heavy']
 const pages = {}
 function load(name, file) {
   const buf = fs.readFileSync(path.join(__dirname, 'public', file))
   pages[name] = { raw: buf, gz: zlib.gzipSync(buf, { level: 9 }) }
 }
-load('/', 'index.html'); load('/classic', 'classic.html')
+load('/', 'index.html'); load('/classic', 'classic.html'); load('/demolish', 'demolish.html')
 const rooms = new Map() // code -> { players: Map<id, p>, host, seats }
 let nextId = 1
 
@@ -44,7 +44,7 @@ wss.on('connection', ws => {
       if (!code) return send(ws, { t: 'error', msg: '房號不對' })
       const name = String(m.name || '').replace(/[\u0000-\u001f<>&"]/g, '').trim().slice(0, 12) || '玩家'
       room = rooms.get(code)
-      if (!room) { room = { players: new Map(), host: null, seats: { exc: null, truck: null, crane: null } }; rooms.set(code, room) }
+      if (!room) { room = { players: new Map(), host: null, seats: { exc: null, truck: null, crane: null, heavy: null } }; rooms.set(code, room) }
       if (room.players.size >= MAX_PLAYERS) { send(ws, { t: 'full' }); room = null; return }
       me = { id: nextId++, ws, name }
       room.players.set(me.id, me)

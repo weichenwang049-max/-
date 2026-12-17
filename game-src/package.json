@@ -1,0 +1,13 @@
+{
+  "name": "heavy-site-game-src",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/run.mjs",
+    "soak": "node test/soak.mjs",
+    "mp": "node test/mp.mjs",
+    "check": "node test/check.mjs"
+  },
+  "dependencies": { "@dimforge/rapier3d-compat": "^0.21.0", "three": "^0.160.0" }
+}
