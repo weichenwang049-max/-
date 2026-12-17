@@ -286,8 +286,9 @@ export function createSim(RAPIER, opts = {}) {
     // 行駛：8 顆輪胎（前兩軸轉向、後兩軸驅動），沿用拖車的輪胎模型
     crane.drv = { wheels: [], chassis: Cr, steer: 0, speed: 0, rpm: 700, park: true, brake: 0, reverse: false, airBleed: 0 }
     const ct = { R: 0.56, w: 0.38, pNom: 900e3, ktNom: 1.6e6, kWall: 4e4, sec: 0.26, I: 30 }
-    for (const [ax, x, sk, dr] of [['吊車一軸', 3.9, 1, false], ['吊車二軸', 2.45, 0.78, false], ['吊車三軸', -1.9, 0, true], ['吊車四軸', -3.35, 0, true]]) for (const z of [-1.0, 1.0])
-      crane.drv.wheels.push(tire({ body: Cr, axle: ax, mount: V(x, 1.0, z), ...ct, ks: 1.1e6, ksBump: 8e6, travel: 0.1, c: 4.5e4, steer: sk > 0, steerK: sk, drive: dr, brakeMax: 22e3, L0: 0.40 }))
+    // 五軸全地形吊車：前三軸轉向、後兩軸驅動（每輪彈簧依 10 輪分攤，車高與四軸時相同）
+    for (const [ax, x, sk, dr] of [['吊車一軸', 3.9, 1, false], ['吊車二軸', 2.45, 0.78, false], ['吊車三軸', 1.0, 0.55, false], ['吊車四軸', -1.9, 0, true], ['吊車五軸', -3.35, 0, true]]) for (const z of [-1.0, 1.0])
+      crane.drv.wheels.push(tire({ body: Cr, axle: ax, mount: V(x, 1.0, z), ...ct, ks: 0.88e6, ksBump: 6.4e6, travel: 0.1, c: 3.6e4, steer: sk > 0, steerK: sk, drive: dr, brakeMax: 22e3, L0: 0.40 }))
     for (const w of crane.drv.wheels) w.p = w.pNom
     const sl = C.slew
     const Up = makeBody({ name: '吊車上車', vehicle: 'crane', pos: at(V(sl, 1.6, 0)), rot: q0, mass: C.upperMass, com: V(-1.7, 0.7, 0), inertia: boxInertia(C.upperMass, 2.4, 0.8, 1.3) })

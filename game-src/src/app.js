@@ -65,7 +65,7 @@ function build() {
     cylViz.push({ c, parts, n })
   }
   { const Cs = SPEC.crane, P = sim.crane.parts
-    cylViz.push({ c: { name: '變幅油缸', parent: P.Up, child: P.Bm, base: Cs.luffBase, rod: Cs.luffRod, Lmin: 2.3 }, parts: [MODELS.cylinder(scene)], n: 1 })
+    cylViz.push({ c: { name: '變幅油缸', parent: P.Up, child: P.Bm, base: Cs.luffBase, rod: Cs.luffRod, Lmin: 2.3 }, parts: [MODELS.cylinder(scene, true)], n: 1 })
     const ropeMat = new T.MeshStandardMaterial({ color: 0x9aa0a4, metalness: 0.9, roughness: 0.35 }), slingMat = new T.MeshStandardMaterial({ color: 0xe0b020, roughness: 0.7 })
     for (let k = 0; k < 4; k++) { const m = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 6), ropeMat); m.castShadow = true; scene.add(m); ropeViz.push(m) }
     for (let k = 0; k < 4; k++) { const m = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 6), slingMat); scene.add(m); slingViz.push(m) } }

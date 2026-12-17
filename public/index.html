@@ -339,8 +339,9 @@ function createSim(RAPIER, opts = {}) {
     // 行駛：8 顆輪胎（前兩軸轉向、後兩軸驅動），沿用拖車的輪胎模型
     crane.drv = { wheels: [], chassis: Cr, steer: 0, speed: 0, rpm: 700, park: true, brake: 0, reverse: false, airBleed: 0 }
     const ct = { R: 0.56, w: 0.38, pNom: 900e3, ktNom: 1.6e6, kWall: 4e4, sec: 0.26, I: 30 }
-    for (const [ax, x, sk, dr] of [['吊車一軸', 3.9, 1, false], ['吊車二軸', 2.45, 0.78, false], ['吊車三軸', -1.9, 0, true], ['吊車四軸', -3.35, 0, true]]) for (const z of [-1.0, 1.0])
-      crane.drv.wheels.push(tire({ body: Cr, axle: ax, mount: V(x, 1.0, z), ...ct, ks: 1.1e6, ksBump: 8e6, travel: 0.1, c: 4.5e4, steer: sk > 0, steerK: sk, drive: dr, brakeMax: 22e3, L0: 0.40 }))
+    // 五軸全地形吊車：前三軸轉向、後兩軸驅動（每輪彈簧依 10 輪分攤，車高與四軸時相同）
+    for (const [ax, x, sk, dr] of [['吊車一軸', 3.9, 1, false], ['吊車二軸', 2.45, 0.78, false], ['吊車三軸', 1.0, 0.55, false], ['吊車四軸', -1.9, 0, true], ['吊車五軸', -3.35, 0, true]]) for (const z of [-1.0, 1.0])
+      crane.drv.wheels.push(tire({ body: Cr, axle: ax, mount: V(x, 1.0, z), ...ct, ks: 0.88e6, ksBump: 6.4e6, travel: 0.1, c: 3.6e4, steer: sk > 0, steerK: sk, drive: dr, brakeMax: 22e3, L0: 0.40 }))
     for (const w of crane.drv.wheels) w.p = w.pNom
     const sl = C.slew
     const Up = makeBody({ name: '吊車上車', vehicle: 'crane', pos: at(V(sl, 1.6, 0)), rot: q0, mass: C.upperMass, com: V(-1.7, 0.7, 0), inertia: boxInertia(C.upperMass, 2.4, 0.8, 1.3) })
@@ -1051,7 +1052,7 @@ const MODELS = (function (T) {
     tex.vent = canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#e0a000'; g.fillRect(0, 0, w, h); g.fillStyle = '#1a1a1a'; for (let x = 6; x < w - 6; x += 10) g.fillRect(x, 6, 5, h - 12) }, 1, 1)
     tex.label = canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = 'bold 92px Arial, sans-serif'; g.fillStyle = '#151515'; g.textBaseline = 'middle'; g.fillText('EX-210', 20, h / 2 + 4) }, 1, 1)
     tex.label.wrapS = tex.label.wrapT = T.ClampToEdgeWrapping
-    tex.label50 = canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = 'bold 92px Arial, sans-serif'; g.fillStyle = '#151515'; g.textBaseline = 'middle'; g.fillText('TC-50', 40, h / 2 + 4) }, 1, 1); tex.label50.wrapS = tex.label50.wrapT = T.ClampToEdgeWrapping
+    tex.label50 = canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = 'bold 92px Arial, sans-serif'; g.fillStyle = '#ffffff'; g.textBaseline = 'middle'; g.fillText('TC-50', 40, h / 2 + 4) }, 1, 1); tex.label50.wrapS = tex.label50.wrapT = T.ClampToEdgeWrapping
   }
 
   // ---------- 材質 ----------
@@ -1082,6 +1083,11 @@ const MODELS = (function (T) {
     M.vent = new T.MeshStandardMaterial({ map: tex.vent, roughness: 0.5 })
     M.label = new T.MeshStandardMaterial({ map: tex.label, transparent: true, roughness: 0.4 })
     M.label50 = new T.MeshStandardMaterial({ map: tex.label50, transparent: true, roughness: 0.4 })
+    M.red = P({ color: 0xc81e16, roughness: 0.38, metalness: 0.05, clearcoat: 0.8, clearcoatRoughness: 0.22, roughnessMap: tex.grime })
+    M.redDark = P({ color: 0x8e140f, roughness: 0.5, metalness: 0.1, clearcoat: 0.4, roughnessMap: tex.grime })
+    M.white = P({ color: 0xeeeeea, roughness: 0.35, metalness: 0.05, clearcoat: 0.7 })
+    M.redBarrel = P({ color: 0xc01a14, roughness: 0.35, metalness: 0.2, clearcoat: 0.7 })
+    M.ladder = new T.MeshStandardMaterial({ color: 0xb8bcbe, roughness: 0.4, metalness: 0.8 })
     M.hose = new T.MeshStandardMaterial({ color: 0x101010, roughness: 0.7 })
     M.cylBarrel = P({ color: 0xf0a400, roughness: 0.4, clearcoat: 0.6 })
   }
@@ -1419,7 +1425,7 @@ const MODELS = (function (T) {
     const tg = tireGeometry(R, W, rr)
     const t = add(g, tg, M.rubber); t.castShadow = true
     // 輪圈：外圈＋內凹輪盤（朝外）＋手孔＋輪轂＋螺帽
-    const rimMat = w.axle.includes('板車') ? M.rimWhite : M.rimSteel, f = out
+    const rimMat = w.axle.includes('板車') || w.axle.includes('吊車') ? M.rimWhite : M.rimSteel, f = out
     cyl(g, rimMat, rr, W * 0.92, 0, 0, 0, 'z', 32)
     cyl(g, M.rimSteel, rr * 1.02, 0.02, 0, 0, f * W * 0.45, 'z', 32)
     cyl(g, rimMat, rr * 0.96, 0.016, 0, 0, f * W * 0.28, 'z', 32)
@@ -1431,9 +1437,9 @@ const MODELS = (function (T) {
   }
 
   // ---------- 油缸 ----------
-  function cylinder(scene) {
+  function cylinder(scene, red) {
     const a = new T.Group(), b = new T.Group()
-    const barrel = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 24), M.cylBarrel); barrel.castShadow = true; a.add(barrel)
+    const barrel = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 24), red ? M.redBarrel : M.cylBarrel); barrel.castShadow = true; a.add(barrel)
     const cap = new T.Mesh(new T.CylinderGeometry(1.15, 1.15, 0.06, 24), M.dark); cap.position.y = 0.47; a.add(cap)
     const base = new T.Mesh(new T.CylinderGeometry(1.1, 1.1, 0.08, 24), M.dark); base.position.y = -0.46; a.add(base)
     const rod = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 20), M.chrome); rod.castShadow = true; b.add(rod)
@@ -1445,59 +1451,73 @@ const MODELS = (function (T) {
 
   // ---------- 50 噸級汽車吊車 ----------
   function craneCarrier(G) {
-    // 底盤大樑與車架
-    Bx(G, M.dark, -6.2, 6.2, 0.66, 1.5, -1.25, 1.25, 0.05)
-    Bx(G, M.yellow, -6.25, 4.6, 1.3, 1.52, -1.3, 1.3, 0.04)
-    for (const z of [-1.31, 1.31]) plane(G, M.hazard, 10.6, 0.12, -0.8, 0.8, z, z > 0 ? 0 : PI)
-    // 車頭駕駛室（單人）
-    const cab = new T.Shape(); cab.moveTo(4.7, 1.45); cab.lineTo(6.3, 1.45); cab.lineTo(6.35, 2.3); cab.lineTo(6.1, 3.15); cab.lineTo(4.8, 3.2); cab.lineTo(4.7, 3.1); cab.closePath()
-    ext(G, M.yellow, cab, -1.25, 1.25, 0.06)
-    { const wg = new T.Group(); wg.position.set(6.27, 2.72, 0); wg.rotation.z = 0.29; G.add(wg); const g = add(wg, new T.PlaneGeometry(2.2, 0.82), M.glass, 0.03, 0, 0, false); g.rotation.y = PI / 2 }
-    for (const z of [-1.312, 1.312]) { const g = add(G, new T.PlaneGeometry(1.0, 0.75), M.glass, 5.45, 2.7, z, false); g.rotation.y = z > 0 ? 0 : PI }
-    Bx(G, M.dark, 6.2, 6.55, 0.7, 1.15, -1.25, 1.25, 0.05)
-    for (const z of [-0.95, 0.95]) Bx(G, M.headlight, 6.38, 6.42, 1.3, 1.42, z - 0.16, z + 0.16, 0.01)
-    plane(G, M.grille, 1.4, 0.35, 6.415, 1.7, 0, PI / 2)
-    // 擋泥板（輪胎由物理輪子另外畫）
-    for (const x of [3.9, 2.45, -1.9, -3.35]) for (const z of [-1.0, 1.0]) Bx(G, M.black, x - 0.62, x + 0.62, 1.2, 1.26, z - 0.25, z + 0.25, 0.02)
+    // 五軸全地形吊車底盤：黑色大樑、紅色車身與甲板、白色輪圈
+    Bx(G, M.dark, -6.2, 6.2, 0.62, 1.3, -1.0, 1.0, 0.05)
+    Bx(G, M.red, -6.25, 4.55, 1.22, 1.55, -1.3, 1.3, 0.05)
+    Bx(G, M.redDark, -6.25, 4.55, 1.1, 1.24, -1.28, 1.28, 0.02)
+    for (const z of [-1.302, 1.302]) { plane(G, M.white, 10.7, 0.05, -0.85, 1.48, z, z > 0 ? 0 : PI); plane(G, M.label50, 2.2, 0.46, -4.9, 1.37, z * 1.0005, z > 0 ? 0 : PI) }
+    // 側邊工具箱與爬梯
+    for (const z of [-1.0, 1.0]) for (const [x0, x1] of [[-0.5, 0.35], [-5.9, -5.0]]) Bx(G, M.red, x0, x1, 0.78, 1.2, z * 1.27 - 0.03, z * 1.27 + 0.03, 0.01)
+    for (const z of [-1.33, 1.33]) { for (const x of [-0.55, -0.15]) Bx(G, M.ladder, x - 0.02, x + 0.02, 0.6, 2.3, z - 0.02, z + 0.02, 0.005); for (let y = 0.75; y < 2.3; y += 0.3) Bx(G, M.ladder, -0.55, -0.15, y - 0.015, y + 0.015, z - 0.02, z + 0.02, 0.004) }
+    // 前方駕駛室：白色窗框、紅色車門、大片擋風玻璃（偏左一人座）
+    const cab = new T.Shape(); cab.moveTo(4.6, 1.2); cab.lineTo(6.35, 1.2); cab.lineTo(6.4, 2.0); cab.lineTo(6.2, 3.0); cab.lineTo(4.75, 3.05); cab.lineTo(4.6, 2.95); cab.closePath()
+    ext(G, M.white, cab, -1.28, 1.28, 0.07)
+    ext(G, M.red, poly([[4.6, 1.2], [6.38, 1.2], [6.4, 2.0], [4.6, 2.0]]), -1.3, 1.3, 0.05)
+    { const wg = new T.Group(); wg.position.set(6.31, 2.5, 0); wg.rotation.z = 0.2; G.add(wg); const g = add(wg, new T.PlaneGeometry(2.3, 0.9), M.glass, 0.03, 0, 0, false); g.rotation.y = PI / 2 }
+    for (const z of [-1.31, 1.31]) { const g = add(G, new T.PlaneGeometry(1.05, 0.85), M.glass, 5.5, 2.5, z * 1.005, false); g.rotation.y = z > 0 ? 0 : PI; plane(G, M.redDark, 0.03, 0.75, 4.95, 1.6, z * 1.008, z > 0 ? 0 : PI) }
+    Bx(G, M.dark, 6.25, 6.6, 0.6, 1.1, -1.28, 1.28, 0.05)
+    for (const z of [-0.95, 0.95]) Bx(G, M.headlight, 6.42, 6.46, 1.28, 1.42, z - 0.18, z + 0.18, 0.01)
+    plane(G, M.grille, 1.5, 0.3, 6.415, 1.62, 0, PI / 2)
+    add(G, new T.SphereGeometry(0.09, 12, 8), M.amber, 5.0, 3.12, 0.9); add(G, new T.SphereGeometry(0.09, 12, 8), M.amber, 5.0, 3.12, -0.9)
+    // 擋泥板（輪胎由物理輪子另外畫）：前三軸一組、後兩軸一組
+    for (const z of [-1.0, 1.0]) {
+      Bx(G, M.red, 0.35, 4.6, 1.19, 1.25, z - 0.3, z + 0.3, 0.02)
+      Bx(G, M.red, -4.0, -1.25, 1.19, 1.25, z - 0.3, z + 0.3, 0.02)
+    }
     // 支撐腳箱（固定）
-    for (const x of [4.6, -4.6]) Bx(G, M.dark, x - 0.34, x + 0.34, 0.8, 1.1, -1.28, 1.28, 0.03)
+    for (const x of [4.6, -4.6]) { Bx(G, M.red, x - 0.36, x + 0.36, 0.75, 1.15, -1.3, 1.3, 0.03); for (const z of [-1.31, 1.31]) plane(G, M.hazard, 0.7, 0.1, x, 1.08, z, z > 0 ? 0 : PI) }
     // 支撐腳：伸縮橫樑＋油壓腳＋鋼墊板＋枕木墊（會動）
     const outr = []
     for (const [x, zs] of [[4.6, 1], [4.6, -1], [-4.6, 1], [-4.6, -1]]) {
       const beam = new T.Group(); G.add(beam)
-      Bx(beam, M.yellow, x - 0.28, x + 0.28, 0.83, 1.07, -zs * 2.6, 0, 0.03)
-      plane(beam, M.hazard, 0.5, 0.12, x, 0.95, zs * 0.005, zs > 0 ? 0 : PI)
+      Bx(beam, M.red, x - 0.28, x + 0.28, 0.8, 1.06, -zs * 2.6, 0, 0.03)
+      plane(beam, M.hazard, 0.5, 0.12, x, 0.93, zs * 0.005, zs > 0 ? 0 : PI)
       const jack = new T.Group(); beam.add(jack)
-      cyl(beam, M.yellow, 0.16, 0.6, x, 0.7, 0, 'y', 18)
+      cyl(beam, M.red, 0.17, 0.6, x, 0.7, 0, 'y', 18)
       cyl(jack, M.chrome, 0.11, 0.55, x, 0.32, 0, 'y', 16)
-      cyl(jack, M.dark, 0.35, 0.06, x, 0.06, 0, 'y', 28)
+      cyl(jack, M.dark, 0.36, 0.06, x, 0.06, 0, 'y', 28)
       const wood = Bx(G, M.wood, x - 0.6, x + 0.6, 0.0, 0.03, zs * 3.6 - 0.6, zs * 3.6 + 0.6, 0.005)
       outr.push({ beam, jack, zs, wood })
     }
-    // 迴轉座
-    cyl(G, M.dark, 1.15, 0.12, -1.2, 1.55, 0, 'y', 48)
+    // 尾燈、迴轉座
+    for (const z of [-1.1, 1.1]) Bx(G, M.tail, -6.29, -6.25, 0.95, 1.1, z - 0.15, z + 0.15, 0.01)
+    plane(G, M.hazard, 2.4, 0.14, -6.26, 0.8, 0, -PI / 2)
+    cyl(G, M.dark, 1.15, 0.12, -1.2, 1.6, 0, 'y', 48)
     return { outr }
   }
   function craneUpper(G) {
     cyl(G, M.dark, 1.1, 0.1, 0, 0.05, 0, 'y', 48)
-    Bx(G, M.yellow, -3.0, 1.2, 0.1, 0.42, -1.25, 1.25, 0.04)
+    Bx(G, M.red, -3.0, 1.2, 0.1, 0.42, -1.25, 1.25, 0.04)
     // 引擎室、捲揚機
-    Bx(G, M.yellow, -3.0, -0.6, 0.42, 1.45, -1.25, -0.15, 0.06); plane(G, M.vent, 1.2, 0.5, -1.8, 0.95, -1.253, PI)
+    Bx(G, M.red, -3.0, -0.6, 0.42, 1.45, -1.25, -0.15, 0.06); plane(G, M.vent, 1.2, 0.5, -1.8, 0.95, -1.253, PI)
     const drum = new T.Group(); drum.position.set(-2.1, 1.25, 0.45); G.add(drum); cyl(drum, M.dark, 0.32, 0.9, 0, 0, 0, 'z', 24); cyl(drum, M.steel, 0.42, 0.04, 0, 0, 0.45, 'z', 24); cyl(drum, M.steel, 0.42, 0.04, 0, 0, -0.45, 'z', 24)
     for (let k = 0; k < 14; k++) cyl(drum, M.steel, 0.335, 0.05, 0, 0, -0.39 + k * 0.06, 'z', 18)
     // 配重
     const cw = new T.Shape(); cw.moveTo(-2.75, -1.25); cw.lineTo(-2.75, 1.25); cw.lineTo(-3.4, 1.25); cw.quadraticCurveTo(-3.85, 1.2, -3.85, 0); cw.quadraticCurveTo(-3.85, -1.2, -3.4, -1.25); cw.closePath()
-    const o = ext(G, M.dark, cw, 0.1, 1.3, 0.05); o.rotation.x = -PI / 2
+    const o = ext(G, M.red, cw, 0.1, 1.3, 0.05); o.rotation.x = -PI / 2
     plane(G, M.hazard, 2.0, 0.14, -3.87, 0.3, 0, -PI / 2)
     // 操作室（右前）
     const cs = poly([[-0.5, 0.42], [1.25, 0.42], [1.3, 1.1], [1.05, 2.05], [-0.5, 2.05]])
     ext(G, M.glass, cs, 0.35, 1.2, 0.0)
-    ext(G, M.yellow, poly([[-0.5, 0.42], [1.25, 0.42], [1.28, 0.9], [-0.5, 0.9]]), 0.33, 1.22, 0.03)
-    ext(G, M.yellow, poly([[-0.55, 1.98], [1.08, 1.98], [1.04, 2.1], [-0.55, 2.1]]), 0.33, 1.22, 0.02)
+    ext(G, M.white, poly([[-0.5, 0.42], [1.25, 0.42], [1.28, 0.9], [-0.5, 0.9]]), 0.33, 1.22, 0.03)
+    ext(G, M.white, poly([[-0.55, 1.98], [1.08, 1.98], [1.04, 2.1], [-0.55, 2.1]]), 0.33, 1.22, 0.02)
     for (const z of [0.36, 1.19]) for (const [x0, y0, x1, y1] of [[1.28, 0.9, 1.05, 2.0], [-0.48, 0.9, -0.48, 2.0], [0.45, 0.9, 0.45, 2.0]]) { const d = Math.hypot(x1 - x0, y1 - y0), m = add(G, rbox(0.06, d, 0.06, 0.01), M.dark, (x0 + x1) / 2, (y0 + y1) / 2, z); m.rotation.z = Math.atan2(-(x1 - x0), y1 - y0) }
     add(G, new T.SphereGeometry(0.09, 12, 8), M.amber, -0.3, 2.15, 0.9)
     // 吊臂座耳板
-    for (const z of [-0.55, 0.55]) { ext(G, M.yellow, poly([[-1.6, 0.42], [1.4, 0.42], [-0.6, 1.75], [-1.5, 1.75]]), z - 0.06, z + 0.06, 0.015); cyl(G, M.steel, 0.16, 0.16, -1.0, 1.45, z * 1.05, 'z', 18); cyl(G, M.steel, 0.12, 0.12, 0.9, 0.35, z * 1.05, 'z', 16) }
+    for (const z of [-0.55, 0.55]) { ext(G, M.red, poly([[-1.6, 0.42], [1.4, 0.42], [-0.6, 1.75], [-1.5, 1.75]]), z - 0.06, z + 0.06, 0.015); cyl(G, M.steel, 0.16, 0.16, -1.0, 1.45, z * 1.05, 'z', 18); cyl(G, M.steel, 0.12, 0.12, 0.9, 0.35, z * 1.05, 'z', 16) }
+    // 操作室旁扶手欄杆
+    for (const x of [-0.5, 0.4, 1.2]) Bx(G, M.ladder, x - 0.02, x + 0.02, 0.42, 1.25, 1.3, 1.34, 0.005)
+    Bx(G, M.ladder, -0.5, 1.2, 1.22, 1.26, 1.3, 1.34, 0.005)
   }
   function boomSection(G, L, h, w, x0, mat) {
     // 箱型斷面臂節（上下倒角）
@@ -1507,9 +1527,9 @@ const MODELS = (function (T) {
     const m = add(G, g, mat); return m
   }
   function craneBoom(G) {
-    boomSection(G, 11.3, 0.86, 0.92, 0.0, M.yellow)
+    boomSection(G, 11.3, 0.86, 0.92, 0.0, M.red)
     cyl(G, M.steel, 0.2, 1.1, 0, 0, 0, 'z', 20)
-    for (const z of [-0.38, 0.38]) { ext(G, M.yellow, poly([[3.5, -0.4], [4.6, -0.4], [4.25, -0.75], [3.85, -0.75]]), z - 0.05, z + 0.05, 0.01) }
+    for (const z of [-0.38, 0.38]) { ext(G, M.red, poly([[3.5, -0.4], [4.6, -0.4], [4.25, -0.75], [3.85, -0.75]]), z - 0.05, z + 0.05, 0.01) }
     cyl(G, M.steel, 0.09, 0.9, 4.0, -0.5, 0, 'z', 14)
     plane(G, M.label50, 2.4, 0.5, 6.5, 0.0, 0.461)
     plane(G, M.label50, 2.4, 0.5, 6.5, 0.0, -0.461, PI)
@@ -1517,10 +1537,10 @@ const MODELS = (function (T) {
   }
   function craneTele(G) {
     const secs = []
-    for (let k = 1; k <= 3; k++) { const g = new T.Group(); G.add(g); boomSection(g, 10.6, 0.86 - k * 0.12, 0.92 - k * 0.12, 0.9, M.yellow); secs.push(g) }
+    for (let k = 1; k <= 3; k++) { const g = new T.Group(); G.add(g); boomSection(g, 10.6, 0.86 - k * 0.12, 0.92 - k * 0.12, 0.9, M.red); secs.push(g) }
     // 臂頭滑輪組（固定在最末節）
     const head = new T.Group(); head.position.x = 0; G.add(head)
-    Bx(head, M.yellow, 11.2, 11.95, -0.32, 0.32, -0.3, 0.3, 0.04)
+    Bx(head, M.red, 11.2, 11.95, -0.32, 0.32, -0.3, 0.3, 0.04)
     for (let k = 0; k < 4; k++) cyl(head, M.dark, 0.32, 0.06, 11.8, 0.05, -0.2 + k * 0.13, 'z', 24)
     add(head, new T.SphereGeometry(0.06, 10, 8), M.amber, 11.9, 0.38, 0)
     return { secs }
@@ -2097,7 +2117,7 @@ function build() {
     cylViz.push({ c, parts, n })
   }
   { const Cs = SPEC.crane, P = sim.crane.parts
-    cylViz.push({ c: { name: '變幅油缸', parent: P.Up, child: P.Bm, base: Cs.luffBase, rod: Cs.luffRod, Lmin: 2.3 }, parts: [MODELS.cylinder(scene)], n: 1 })
+    cylViz.push({ c: { name: '變幅油缸', parent: P.Up, child: P.Bm, base: Cs.luffBase, rod: Cs.luffRod, Lmin: 2.3 }, parts: [MODELS.cylinder(scene, true)], n: 1 })
     const ropeMat = new T.MeshStandardMaterial({ color: 0x9aa0a4, metalness: 0.9, roughness: 0.35 }), slingMat = new T.MeshStandardMaterial({ color: 0xe0b020, roughness: 0.7 })
     for (let k = 0; k < 4; k++) { const m = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 6), ropeMat); m.castShadow = true; scene.add(m); ropeViz.push(m) }
     for (let k = 0; k < 4; k++) { const m = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 6), slingMat); scene.add(m); slingViz.push(m) } }
